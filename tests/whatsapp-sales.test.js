@@ -6,10 +6,136 @@ import { digest } from "../server/security.js";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 
+test("customer lookup searches all order history, deduplicates by phone and returns only the latest contact details", async () => {
+  const DB = database();
+  const insert = DB.sqlite.prepare(`INSERT INTO whatsapp_sales
+    (id,request_hash,customer_name,phone,city,address,delivery_charge_cents,delivery_cost_cents,status,created_at,business_day)
+    VALUES (?,'synthetic',?,?,?,?,0,0,'confirmed',?,'2026-11-28')`);
+  insert.run(
+    "old",
+    "Rana Example",
+    "+96170000001",
+    "Old City",
+    "Old Address",
+    1,
+  );
+  insert.run(
+    "new",
+    "Rana Example",
+    "+96170000001",
+    "Baabda",
+    "New Address",
+    100,
+  );
+  insert.run(
+    "same-name",
+    "Rana Example",
+    "+96170000002",
+    "Beirut",
+    "Other Address",
+    90,
+  );
+  insert.run(
+    "arabic",
+    "رنا مثال",
+    "+9613123456",
+    "Hazmieh",
+    "Arabic Address",
+    80,
+  );
+  for (let i = 0; i < 40; i++)
+    insert.run(
+      "noise-" + i,
+      "Unrelated " + i,
+      "+96171" + String(i).padStart(6, "0"),
+      "City",
+      "Address",
+      200 + i,
+    );
+  DB.sqlite.exec(`UPDATE regions SET fee_cents=0 WHERE id='beirut';
+    INSERT INTO orders(id,reference,idempotency_key,request_hash,customer_name,phone,address,region_id,delivery_cents,subtotal_cents,channel,status,created_at,reservation_expires_at)
+    VALUES('web','REF','key','synthetic','Website Customer','+96170000003','Web Address','beirut',0,0,'cod','confirmed',unixepoch(),unixepoch()+1800);`);
+  DB.sqlite
+    .prepare("INSERT INTO sessions VALUES (?,unixepoch()+3600)")
+    .run(await digest("lookup-test"));
+  const snapshot = JSON.stringify(
+    DB.sqlite.prepare("SELECT * FROM whatsapp_sales ORDER BY id").all(),
+  );
+  const call = (query, auth = true) =>
+    handle(
+      new Request(
+        "https://store.test/api/admin/whatsapp-sales?customer=" +
+          encodeURIComponent(query),
+        {
+          headers: auth ? { Cookie: "__Host-cl_session=lookup-test" } : {},
+        },
+      ),
+      { DB },
+    );
+  assert.equal((await call("Rana", false)).status, 401);
+  let data = await (await call("rAnA")).json();
+  assert.equal(data.customers.length, 2);
+  assert.deepEqual(data.customers[0], {
+    customer_name: "Rana Example",
+    phone: "+96170000001",
+    city: "Baabda",
+    address: "New Address",
+  });
+  assert.deepEqual(Object.keys(data.customers[0]).sort(), [
+    "address",
+    "city",
+    "customer_name",
+    "phone",
+  ]);
+  assert.equal((await (await call("رنا")).json()).customers.length, 1);
+  assert.equal(
+    (await (await call("03 123 456")).json()).customers[0].phone,
+    "+9613123456",
+  );
+  assert.equal(
+    (await (await call("٠٣١٢٣٤٥٦")).json()).customers[0].phone,
+    "+9613123456",
+  );
+  assert.equal(
+    (await (await call("00961 70 000 001")).json()).customers.length,
+    1,
+  );
+  assert.equal(
+    (await (await call("Website")).json()).customers[0].address,
+    "Web Address",
+  );
+  assert.deepEqual((await (await call("%")).json()).customers, []);
+  assert.deepEqual(
+    (await (await call("Rana' OR 1=1 --")).json()).customers,
+    [],
+  );
+  assert.equal((await call("x".repeat(101))).status, 400);
+  data = await (await call("Unrelated")).json();
+  assert.equal(data.customers.length, 10);
+  assert.equal(data.more, true);
+  assert.deepEqual(await (await call("No matches")).json(), {
+    customers: [],
+    more: false,
+  });
+  assert.equal(
+    JSON.stringify(
+      DB.sqlite.prepare("SELECT * FROM whatsapp_sales ORDER BY id").all(),
+    ),
+    snapshot,
+  );
+});
+
 test("product cost migration carries matching variant costs and leaves conflicting costs unset", () => {
   const sqlite = new DatabaseSync(":memory:");
-  for (const file of ["0001_storefront.sql", "0002_checkout_recovery.sql", "0003_catalog_import.sql", "0004_whatsapp_sales.sql"])
-    sqlite.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), "utf8"));
+  for (const file of [
+    "0001_storefront.sql",
+    "0002_checkout_recovery.sql",
+    "0003_catalog_import.sql",
+    "0004_whatsapp_sales.sql",
+  ])
+    sqlite.exec(
+      readFileSync(new URL(`../migrations/${file}`, import.meta.url), "utf8"),
+    );
   sqlite.exec(`
     INSERT INTO products VALUES ('p','Pajama','Pajamas','','/p.jpg',2200,1),
       ('q','Dress','Dresses','','/q.jpg',2200,1);
@@ -17,9 +143,19 @@ test("product cost migration carries matching variant costs and leaves conflicti
       ('c','q','S','Pink',1),('d','q','M','Blue',1);
     INSERT INTO variant_purchase_costs VALUES ('a',1000),('b',1000),('c',1000),('d',1200);
   `);
-  sqlite.exec(readFileSync(new URL("../migrations/0005_product_purchase_costs.sql", import.meta.url), "utf8"));
-  assert.deepEqual(sqlite.prepare("SELECT * FROM product_purchase_costs").all().map((row) => ({ ...row })),
-    [{ product_id: "p", cost_cents: 1000 }]);
+  sqlite.exec(
+    readFileSync(
+      new URL("../migrations/0005_product_purchase_costs.sql", import.meta.url),
+      "utf8",
+    ),
+  );
+  assert.deepEqual(
+    sqlite
+      .prepare("SELECT * FROM product_purchase_costs")
+      .all()
+      .map((row) => ({ ...row })),
+    [{ product_id: "p", cost_cents: 1000 }],
+  );
 });
 
 test("WhatsApp orders share catalog stock, preserve transaction prices, and restore sellable returns", async () => {
@@ -67,8 +203,9 @@ test("WhatsApp orders share catalog stock, preserve transaction prices, and rest
     (await call(path, "PUT", { product_id: "p", cost_cents: 1100 })).status,
     200,
   );
-  assert.deepEqual((await (await call("/admin/whatsapp-costs")).json()).costs,
-    [{ product_id: "p", cost_cents: 1100 }]);
+  assert.deepEqual((await (await call("/admin/whatsapp-costs")).json()).costs, [
+    { product_id: "p", cost_cents: 1100 },
+  ]);
   assert.equal(
     (
       await call(path, "PUT", {
@@ -240,8 +377,15 @@ test("WhatsApp orders share catalog stock, preserve transaction prices, and rest
     await call(path + "?report=products&month=" + month)
   ).json();
   assert.deepEqual(monthlyReport, products);
-  assert.equal((await call(path + "?report=products&month=2026-13")).status, 400);
-  assert.equal((await call(path + "?report=products&month=" + month + "&day=" + day)).status, 400);
+  assert.equal(
+    (await call(path + "?report=products&month=2026-13")).status,
+    400,
+  );
+  assert.equal(
+    (await call(path + "?report=products&month=" + month + "&day=" + day))
+      .status,
+    400,
+  );
   assert.equal(products.products[0].image, "/p.jpg");
   assert.equal(products.products[0].unit_cents, 2100);
   assert.equal(products.products[0].cost_cents, 1500);

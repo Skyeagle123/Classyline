@@ -13,6 +13,50 @@ export async function whatsappSales({
   fail,
 }) {
   if (method === "GET") {
+    if (url.searchParams.has("customer")) {
+      const query = (url.searchParams.get("customer") || "").trim();
+      if (query.length > 100 || /[\x00-\x1f]/.test(query))
+        fail(400, "Invalid customer search");
+      if (query.length < 2) return { customers: [], more: false };
+      let digits = query.replace(/[٠-٩۰-۹]/g, (digit) =>
+        String(
+          "٠١٢٣٤٥٦٧٨٩".includes(digit)
+            ? "٠١٢٣٤٥٦٧٨٩".indexOf(digit)
+            : "۰۱۲۳۴۵۶۷۸۹".indexOf(digit),
+        ),
+      );
+      digits = /^[+\d ()-]+$/.test(digits) ? digits.replace(/\D/g, "") : "";
+      if (digits.startsWith("00")) digits = digits.slice(2);
+      else if (digits.startsWith("0")) digits = digits.slice(1);
+      const rows = await db
+        .prepare(
+          `
+        WITH history AS (
+          SELECT id, customer_name, phone, COALESCE(city, '') AS city, address,
+            created_at, 'whatsapp' AS source FROM whatsapp_sales
+          UNION ALL
+          SELECT id, customer_name, phone, '' AS city, address,
+            created_at, 'website' AS source FROM orders
+        ), latest AS (
+          SELECT *, ROW_NUMBER() OVER (
+            PARTITION BY phone ORDER BY created_at DESC, source DESC, id DESC
+          ) AS position FROM history
+        )
+        SELECT customer_name, phone, city, address FROM latest
+        WHERE position = 1 AND (
+          instr(lower(customer_name), lower(?)) > 0 OR
+          (? <> '' AND instr(phone, ?) > 0)
+        )
+        ORDER BY created_at DESC, phone LIMIT 11
+      `,
+        )
+        .bind(query, digits.length >= 2 ? digits : "", digits)
+        .all();
+      return {
+        customers: rows.results.slice(0, 10),
+        more: rows.results.length > 10,
+      };
+    }
     const day = url.searchParams.get("day");
     if (day !== null && !/^\d{4}-\d{2}-\d{2}$/.test(day))
       fail(400, "Invalid date");
@@ -23,7 +67,10 @@ export async function whatsappSales({
     );
     if (url.searchParams.get("report") === "products") {
       const month = url.searchParams.get("month");
-      if (month !== null && (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || day !== null))
+      if (
+        month !== null &&
+        (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || day !== null)
+      )
         fail(400, "Choose a valid month or day");
       const start = month ? month + "-01" : day;
       const end = month ? month + "-31" : day;

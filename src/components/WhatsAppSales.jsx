@@ -1,6 +1,7 @@
 import { collections, inCollection } from "../../shared/categories.js";
 import ProductSalesReport from "./ProductSalesReport.jsx";
 import MikExpressOrder from "./MikExpressOrder.jsx";
+import CustomerLookup from "./CustomerLookup.jsx";
 import React, { useEffect, useState } from "react";
 import { api, money } from "../api.js";
 import { sortInventoryVariants } from "../variants.js";
@@ -334,8 +335,9 @@ export default function WhatsAppSales({ catalog, refresh }) {
       image: products.find((product) => inCollection(product, category.slug))
         ?.image,
     }))
-    .filter(({ image, slug }) =>
-      image || slug === stockCategory || slug.startsWith("cotton-underwear"),
+    .filter(
+      ({ image, slug }) =>
+        image || slug === stockCategory || slug.startsWith("cotton-underwear"),
     );
   const visible = products.filter(
     (product) =>
@@ -438,6 +440,16 @@ export default function WhatsAppSales({ catalog, refresh }) {
       {tab === "order" && (
         <form onSubmit={saveOrder} className="space-y-4">
           <fieldset disabled={busy || !catalog} className="space-y-4">
+            <CustomerLookup
+              onPick={(saved) =>
+                setCustomer({
+                  customer_name: saved.customer_name,
+                  phone: saved.phone,
+                  city: saved.city || "",
+                  address: saved.address,
+                })
+              }
+            />
             {Object.entries({
               customer_name: "اسم الزبونة",
               phone: "رقم الواتساب",
