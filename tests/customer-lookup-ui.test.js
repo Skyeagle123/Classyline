@@ -1,0 +1,171 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import React from "react";
+import { create, act } from "react-test-renderer";
+import { build } from "esbuild";
+import { createRequire } from "node:module";
+
+const compiled = await build({
+  stdin: {
+    contents:
+      "export {default as Sales} from './src/components/WhatsAppSales.jsx'; export {default as Lookup} from './src/components/CustomerLookup.jsx';",
+    resolveDir: process.cwd(),
+  },
+  bundle: true,
+  write: false,
+  platform: "node",
+  format: "cjs",
+  external: ["react"],
+});
+const module = { exports: {} };
+new Function("require", "module", "exports", compiled.outputFiles[0].text)(
+  createRequire(import.meta.url),
+  module,
+  module.exports,
+);
+const { Sales, Lookup } = module.exports;
+const saved = {
+  customer_name: "Synthetic Customer",
+  phone: "+96170000001",
+  city: "Baabda",
+  address: "Test street",
+};
+const response = (customers) => Response.json({ customers, more: false });
+const field = (root, label) =>
+  root
+    .findAllByType("label")
+    .find((n) => n.children.includes(label))
+    .findByType("input");
+const searchButton = (root) =>
+  root.findAllByType("button").find((n) => n.children.includes("بحث عن زبونة"));
+
+test("choosing a prior customer fills editable contact fields without creating or changing an order", async (t) => {
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    requests.push({ url, method: options.method || "GET" });
+    return url.includes("whatsapp-costs")
+      ? Response.json({ costs: [] })
+      : response([saved]);
+  });
+  let renderer;
+  await act(async () => {
+    renderer = create(
+      React.createElement(Sales, {
+        catalog: { products: [] },
+        refresh: async () => {},
+      }),
+    );
+  });
+  t.after(() => act(() => renderer.unmount()));
+  const root = renderer.root;
+  await act(async () =>
+    field(root, "ابحث بالاسم أو رقم الواتساب").props.onChange({
+      target: { value: "Synthetic" },
+    }),
+  );
+  await act(async () => searchButton(root).props.onClick());
+  assert.equal(field(root, "اسم الزبونة").props.value, "");
+  const selection = root
+    .findAllByType("button")
+    .find((n) =>
+      n.findAllByType("span").some((s) => s.children.includes(saved.phone)),
+    );
+  await act(async () => selection.props.onClick());
+  for (const [label, key] of [
+    ["اسم الزبونة", "customer_name"],
+    ["رقم الواتساب", "phone"],
+    ["المدينة", "city"],
+    ["المنطقة والعنوان", "address"],
+  ])
+    assert.equal(field(root, label).props.value, saved[key]);
+  await act(async () =>
+    field(root, "المنطقة والعنوان").props.onChange({
+      target: { value: "Updated street" },
+    }),
+  );
+  assert.equal(field(root, "المنطقة والعنوان").props.value, "Updated street");
+  assert.ok(requests.every((r) => r.method === "GET"));
+});
+
+test("lookup ignores stale search results and Enter does not submit the new-order form", async (t) => {
+  let resolveOld;
+  const picked = [];
+  t.mock.method(
+    globalThis,
+    "fetch",
+    () =>
+      new Promise((resolve) => {
+        resolveOld = resolve;
+      }),
+  );
+  let renderer;
+  await act(async () => {
+    renderer = create(
+      React.createElement(Lookup, { onPick: (x) => picked.push(x) }),
+    );
+  });
+  t.after(() => act(() => renderer.unmount()));
+  const root = renderer.root;
+  await act(async () =>
+    field(root, "ابحث بالاسم أو رقم الواتساب").props.onChange({
+      target: { value: "Old" },
+    }),
+  );
+  let prevented = false;
+  await act(async () =>
+    field(root, "ابحث بالاسم أو رقم الواتساب").props.onKeyDown({
+      key: "Enter",
+      preventDefault() {
+        prevented = true;
+      },
+    }),
+  );
+  assert.equal(prevented, true);
+  await act(async () =>
+    field(root, "ابحث بالاسم أو رقم الواتساب").props.onChange({
+      target: { value: "Different" },
+    }),
+  );
+  await act(async () => resolveOld(response([saved])));
+  assert.equal(root.findAllByType("li").length, 0);
+  assert.equal(picked.length, 0);
+});
+
+test("empty results and lookup failures leave manual customer entry available", async (t) => {
+  let fail = false;
+  t.mock.method(globalThis, "fetch", async () => {
+    if (fail) throw Error("Offline");
+    return response([]);
+  });
+  let renderer;
+  await act(async () => {
+    renderer = create(
+      React.createElement(Lookup, {
+        onPick: () => {
+          throw Error("Must not pick");
+        },
+      }),
+    );
+  });
+  t.after(() => act(() => renderer.unmount()));
+  const root = renderer.root;
+  await act(async () =>
+    field(root, "ابحث بالاسم أو رقم الواتساب").props.onChange({
+      target: { value: "Nobody" },
+    }),
+  );
+  await act(async () => searchButton(root).props.onClick());
+  assert.match(
+    root.findByProps({ role: "status" }).children.join(""),
+    /ما لقينا/,
+  );
+  fail = true;
+  await act(async () => searchButton(root).props.onClick());
+  assert.match(
+    root.findByProps({ role: "status" }).children.join(""),
+    /Offline/,
+  );
+  assert.ok(
+    root.findAllByType("button").every((b) => b.props.type === "button"),
+  );
+});
