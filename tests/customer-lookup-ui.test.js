@@ -244,3 +244,78 @@ test("order image picker filters available stock by canonical categories without
   );
   assert.equal(root.findByType("ul").findAllByType("li").length, 2);
 });
+
+test("cotton categories open as one parent with All and audience filters in orders and inventory", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => Response.json({ costs: [] }));
+  const products = ["Men", "Women", "Boys", "Girls"].map((audience) => ({
+    id: audience,
+    title: audience,
+    category: `Cotton & Underwear — ${audience}`,
+    image: `/${audience}.jpg`,
+    price_cents: 350,
+    variants: [{ id: `${audience}-v`, color: "White", size: "M", stock: 1 }],
+  }));
+  let renderer;
+  await act(async () => {
+    renderer = create(
+      React.createElement(Sales, {
+        catalog: { products },
+        refresh: async () => {},
+      }),
+    );
+  });
+  t.after(() => act(() => renderer.unmount()));
+  const root = renderer.root;
+  const panel = { open: true, querySelector: () => ({ focus() {} }) };
+  const event = { currentTarget: { closest: () => panel } };
+  const button = (group, name) =>
+    group
+      .findAllByType("button")
+      .find((b) =>
+        b.findAllByType("bdi").some((n) => n.children.includes(name)),
+      );
+  for (const label of ["أقسام اختيار المنتج", "أقسام المخزون"]) {
+    if (label === "أقسام المخزون") {
+      await act(async () =>
+        root
+          .findAllByType("button")
+          .find((b) => b.children.includes("المخزون والكلفة"))
+          .props.onClick(),
+      );
+    }
+    const group = root.findByProps({ "aria-label": label });
+    assert.equal(
+      group
+        .findAllByType("button")
+        .filter((b) =>
+          b
+            .findAllByType("bdi")
+            .some((n) => String(n.children[0]).startsWith("Cotton")),
+        ).length,
+      1,
+    );
+    await act(async () =>
+      button(group, "Cotton & Underwear").props.onClick(event),
+    );
+    const children = root.findByProps({
+      "aria-label": "فئات Cotton & Underwear",
+    });
+    assert.deepEqual(
+      children.findAllByType("bdi").map((n) => n.children[0]),
+      ["All", "Men", "Women", "Boys", "Girls"],
+    );
+    await act(async () => button(children, "Women").props.onClick(event));
+    assert.equal(button(children, "Women").props["aria-pressed"], true);
+    if (label === "أقسام اختيار المنتج") {
+      assert.deepEqual(
+        root
+          .findByType("ul")
+          .findAllByType("img")
+          .map((n) => n.props.src),
+        ["/Women.jpg"],
+      );
+    }
+    await act(async () => button(children, "All").props.onClick(event));
+    assert.equal(button(children, "All").props["aria-pressed"], true);
+  }
+});

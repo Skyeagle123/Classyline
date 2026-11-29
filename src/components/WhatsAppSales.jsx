@@ -1,4 +1,8 @@
-import { collections, inCollection } from "../../shared/categories.js";
+import {
+  collections,
+  cottonUnderwear,
+  inCollection,
+} from "../../shared/categories.js";
 import ProductSalesReport from "./ProductSalesReport.jsx";
 import MikExpressOrder from "./MikExpressOrder.jsx";
 import CustomerLookup from "./CustomerLookup.jsx";
@@ -70,6 +74,92 @@ function Amount({ label, value, onChange }) {
   );
 }
 
+function AdminCategoryChoices({
+  categories,
+  products,
+  value,
+  onChange,
+  label,
+}) {
+  const [cottonOpen, setCottonOpen] = useState(
+    value.startsWith("cotton-underwear"),
+  );
+  const choose = (event, slug) => {
+    onChange(slug);
+    const panel = event.currentTarget.closest("details");
+    panel.open = false;
+    panel.querySelector("summary").focus();
+  };
+  const imageFor = (slug) =>
+    products.find((product) => inCollection(product, slug))?.image;
+  return (
+    <div className="mt-3 space-y-3">
+      <div className="flex flex-wrap gap-2" role="group" aria-label={label}>
+        {[
+          { slug: "shop-all", label: "كل المنتجات" },
+          ...categories.filter(
+            ({ slug }) => !slug.startsWith("cotton-underwear-"),
+          ),
+        ].map(({ slug, label: name }) => {
+          const isCotton = slug === "cotton-underwear";
+          const image = imageFor(slug);
+          return (
+            <button
+              key={slug}
+              type="button"
+              className="navchip inline-flex items-center gap-2"
+              aria-pressed={
+                isCotton ? value.startsWith("cotton-underwear") : value === slug
+              }
+              aria-expanded={isCotton ? cottonOpen : undefined}
+              onClick={(event) =>
+                isCotton ? setCottonOpen(!cottonOpen) : choose(event, slug)
+              }
+            >
+              {image && (
+                <img
+                  src={image}
+                  alt=""
+                  loading="lazy"
+                  className="size-8 rounded object-cover"
+                />
+              )}
+              <bdi>{name}</bdi>
+            </button>
+          );
+        })}
+      </div>
+      {cottonOpen && (
+        <div className="rounded-xl border border-stone-300 p-3">
+          <p className="mb-2" dir="auto">
+            Cotton &amp; Underwear
+          </p>
+          <div
+            className="flex flex-wrap gap-2"
+            role="group"
+            aria-label="فئات Cotton & Underwear"
+          >
+            {[
+              { slug: "cotton-underwear", shortLabel: "All" },
+              ...cottonUnderwear,
+            ].map(({ slug, shortLabel }) => (
+              <button
+                key={slug}
+                type="button"
+                className="navchip"
+                aria-pressed={value === slug}
+                onClick={(event) => choose(event, slug)}
+              >
+                <bdi>{shortLabel}</bdi>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ProductImagePicker({ products, selectedId, onPick }) {
   const [category, setCategory] = useState("shop-all");
   const categories = collections.filter((entry) =>
@@ -90,43 +180,13 @@ function ProductImagePicker({ products, selectedId, onPick }) {
             أقسام المنتجات ·{" "}
             <bdi>{selectedCategory?.label ?? "كل المنتجات"}</bdi>
           </summary>
-          <div
-            className="mt-3 flex flex-wrap gap-2"
-            role="group"
-            aria-label="أقسام اختيار المنتج"
-          >
-            {[{ slug: "shop-all", label: "كل المنتجات" }, ...categories].map(
-              ({ slug, label }) => {
-                const image = products.find((product) =>
-                  inCollection(product, slug),
-                )?.image;
-                return (
-                  <button
-                    key={slug}
-                    type="button"
-                    className="navchip inline-flex items-center gap-2"
-                    aria-pressed={category === slug}
-                    onClick={(event) => {
-                      setCategory(slug);
-                      const panel = event.currentTarget.closest("details");
-                      panel.open = false;
-                      panel.querySelector("summary").focus();
-                    }}
-                  >
-                    {image && (
-                      <img
-                        src={image}
-                        alt=""
-                        loading="lazy"
-                        className="size-8 rounded object-cover"
-                      />
-                    )}
-                    <bdi>{label}</bdi>
-                  </button>
-                );
-              },
-            )}
-          </div>
+          <AdminCategoryChoices
+            categories={categories}
+            products={products}
+            value={category}
+            onChange={setCategory}
+            label="أقسام اختيار المنتج"
+          />
         </details>
         <div className="max-h-96 overflow-y-auto">
           {visibleProducts.length === 0 ? (
@@ -711,39 +771,13 @@ export default function WhatsAppSales({ catalog, refresh }) {
                   ?.label ?? "كل المنتجات"}
               </bdi>
             </summary>
-            <div
-              className="mt-3 flex flex-wrap gap-2"
-              role="group"
-              aria-label="أقسام المخزون"
-            >
-              {[
-                { slug: "shop-all", label: "كل المنتجات" },
-                ...stockCategories,
-              ].map(({ slug, label, image }) => (
-                <button
-                  key={slug}
-                  type="button"
-                  className="navchip inline-flex items-center gap-2"
-                  aria-pressed={stockCategory === slug}
-                  onClick={(event) => {
-                    setStockCategory(slug);
-                    const panel = event.currentTarget.closest("details");
-                    panel.open = false;
-                    panel.querySelector("summary").focus();
-                  }}
-                >
-                  {image && (
-                    <img
-                      src={image}
-                      alt=""
-                      className="size-8 rounded object-cover"
-                      loading="lazy"
-                    />
-                  )}
-                  <bdi>{label}</bdi>
-                </button>
-              ))}
-            </div>
+            <AdminCategoryChoices
+              categories={stockCategories}
+              products={products}
+              value={stockCategory}
+              onChange={setStockCategory}
+              label="أقسام المخزون"
+            />
           </details>
           <label className="block">
             دوّر على منتج
