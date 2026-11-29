@@ -70,6 +70,102 @@ function Amount({ label, value, onChange }) {
   );
 }
 
+function ProductImagePicker({ products, selectedId, onPick }) {
+  const [category, setCategory] = useState("shop-all");
+  const categories = collections.filter((entry) =>
+    products.some((product) => inCollection(product, entry.slug)),
+  );
+  const selectedCategory = categories.find((entry) => entry.slug === category);
+  const visibleProducts = products.filter((product) =>
+    inCollection(product, category),
+  );
+  return (
+    <details className="rounded-xl border border-stone-300">
+      <summary className="cursor-pointer rounded-xl p-3">
+        {selectedId ? "غيّر المنتج" : "اختار من المخزون بالصور"}
+      </summary>
+      <div className="space-y-3 p-2">
+        <details className="card p-3">
+          <summary className="cursor-pointer">
+            أقسام المنتجات ·{" "}
+            <bdi>{selectedCategory?.label ?? "كل المنتجات"}</bdi>
+          </summary>
+          <div
+            className="mt-3 flex flex-wrap gap-2"
+            role="group"
+            aria-label="أقسام اختيار المنتج"
+          >
+            {[{ slug: "shop-all", label: "كل المنتجات" }, ...categories].map(
+              ({ slug, label }) => {
+                const image = products.find((product) =>
+                  inCollection(product, slug),
+                )?.image;
+                return (
+                  <button
+                    key={slug}
+                    type="button"
+                    className="navchip inline-flex items-center gap-2"
+                    aria-pressed={category === slug}
+                    onClick={(event) => {
+                      setCategory(slug);
+                      const panel = event.currentTarget.closest("details");
+                      panel.open = false;
+                      panel.querySelector("summary").focus();
+                    }}
+                  >
+                    {image && (
+                      <img
+                        src={image}
+                        alt=""
+                        loading="lazy"
+                        className="size-8 rounded object-cover"
+                      />
+                    )}
+                    <bdi>{label}</bdi>
+                  </button>
+                );
+              },
+            )}
+          </div>
+        </details>
+        <div className="max-h-96 overflow-y-auto">
+          {visibleProducts.length === 0 ? (
+            <p role="status">ما في قطع متاحة بهالقسم.</p>
+          ) : (
+            <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+              {visibleProducts.map((candidate) => (
+                <li key={candidate.id}>
+                  <button
+                    type="button"
+                    className="card h-full w-full overflow-hidden text-start"
+                    aria-pressed={candidate.id === selectedId}
+                    onClick={(event) => {
+                      onPick(candidate);
+                      const picker = event.currentTarget.closest("details");
+                      picker.open = false;
+                      picker.querySelector("summary").focus();
+                    }}
+                  >
+                    <img
+                      src={candidate.image}
+                      alt=""
+                      loading="lazy"
+                      className="aspect-square w-full object-contain"
+                    />
+                    <span className="block p-2 text-sm" dir="auto">
+                      {candidate.title}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    </details>
+  );
+}
+
 function OrderEditForm({ order, products, busy, onCancel, onSave }) {
   const variants = products.flatMap((product) =>
     product.variants.map((variant) => ({ ...variant, product })),
@@ -483,53 +579,19 @@ export default function WhatsAppSales({ catalog, refresh }) {
               return (
                 <fieldset key={index} className="card p-3 space-y-2">
                   <legend>قطعة {index + 1}</legend>
-                  <details className="rounded-xl border border-stone-300">
-                    <summary className="cursor-pointer rounded-xl p-3">
-                      {product ? "غيّر المنتج" : "اختار من المخزون بالصور"}
-                    </summary>
-                    <div className="max-h-96 overflow-y-auto p-2">
-                      {stockedProducts.length === 0 ? (
-                        <p>ما في قطع متاحة بالمخزون.</p>
-                      ) : (
-                        <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-                          {stockedProducts.map((candidate) => (
-                            <li key={candidate.id}>
-                              <button
-                                type="button"
-                                className="card h-full w-full overflow-hidden text-start"
-                                aria-pressed={candidate.id === item.product_id}
-                                onClick={(event) => {
-                                  if (candidate.id !== item.product_id) {
-                                    updateItem(index, {
-                                      ...blankItem(),
-                                      product_id: candidate.id,
-                                      price: (
-                                        candidate.price_cents / 100
-                                      ).toFixed(2),
-                                    });
-                                  }
-                                  const picker =
-                                    event.currentTarget.closest("details");
-                                  picker.open = false;
-                                  picker.querySelector("summary").focus();
-                                }}
-                              >
-                                <img
-                                  src={candidate.image}
-                                  alt=""
-                                  loading="lazy"
-                                  className="aspect-square w-full object-contain"
-                                />
-                                <span className="block p-2 text-sm" dir="auto">
-                                  {candidate.title}
-                                </span>
-                              </button>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
-                  </details>
+                  <ProductImagePicker
+                    products={stockedProducts}
+                    selectedId={item.product_id}
+                    onPick={(candidate) => {
+                      if (candidate.id !== item.product_id) {
+                        updateItem(index, {
+                          ...blankItem(),
+                          product_id: candidate.id,
+                          price: (candidate.price_cents / 100).toFixed(2),
+                        });
+                      }
+                    }}
+                  />
                   {product && (
                     <div className="flex items-center gap-3">
                       <img
