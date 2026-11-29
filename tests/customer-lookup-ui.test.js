@@ -169,3 +169,78 @@ test("empty results and lookup failures leave manual customer entry available", 
     root.findAllByType("button").every((b) => b.props.type === "button"),
   );
 });
+
+test("order image picker filters available stock by canonical categories without selecting a product", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => Response.json({ costs: [] }));
+  const product = (id, category, stock) => ({
+    id,
+    title: id,
+    category,
+    image: `/${id}.jpg`,
+    price_cents: 2000,
+    variants: [
+      { id: `${id}-variant`, color: "White", size: "Free Size", stock },
+    ],
+  });
+  let renderer;
+  await act(async () => {
+    renderer = create(
+      React.createElement(Sales, {
+        catalog: {
+          products: [
+            product("knit", "Knitwear", 2),
+            product("pj", "Pajamas", 1),
+            product("empty", "Sets", 0),
+          ],
+        },
+        refresh: async () => {},
+      }),
+    );
+  });
+  t.after(() => act(() => renderer.unmount()));
+  const root = renderer.root;
+  const group = root.findByProps({ "aria-label": "أقسام اختيار المنتج" });
+  const categoryButton = (label) =>
+    group
+      .findAllByType("button")
+      .find((button) =>
+        button.findAllByType("bdi").some((bdi) => bdi.children.includes(label)),
+      );
+  assert.ok(categoryButton("Pajamas & Sleepwear"));
+  assert.equal(categoryButton("Sets"), undefined);
+  const panel = { open: true, querySelector: () => ({ focus() {} }) };
+  await act(async () =>
+    categoryButton("Knitwear").props.onClick({
+      currentTarget: { closest: () => panel },
+    }),
+  );
+  const cards = root.findByType("ul");
+  assert.deepEqual(
+    cards.findAllByType("img").map((img) => img.props.src),
+    ["/knit.jpg"],
+  );
+  assert.equal(panel.open, false);
+  assert.ok(
+    root
+      .findAllByType("summary")
+      .some((n) => n.children.includes("اختار من المخزون بالصور")),
+  );
+  await act(async () =>
+    categoryButton("Pajamas & Sleepwear").props.onClick({
+      currentTarget: { closest: () => panel },
+    }),
+  );
+  assert.deepEqual(
+    root
+      .findByType("ul")
+      .findAllByType("img")
+      .map((img) => img.props.src),
+    ["/pj.jpg"],
+  );
+  await act(async () =>
+    categoryButton("كل المنتجات").props.onClick({
+      currentTarget: { closest: () => panel },
+    }),
+  );
+  assert.equal(root.findByType("ul").findAllByType("li").length, 2);
+});
