@@ -24,6 +24,35 @@ new Function("require", "module", "exports", compiled.outputFiles[0].text)(
   module.exports,
 );
 const { Sales, Lookup } = module.exports;
+
+test("order profit excludes delivery while collection includes it", async (t) => {
+  const orders = [
+    { id: "first", subtotal_cents: 3400, purchase_cents: 2400, delivery_cost_cents: 0 },
+    { id: "second", subtotal_cents: 4500, purchase_cents: 3000, delivery_cost_cents: 700 },
+    { id: "unknown", subtotal_cents: 1000, purchase_cents: null, delivery_cost_cents: 0 },
+  ].map((order) => ({
+    customer_name: "Synthetic Customer", phone: "+96170000001", address: "Test",
+    status: "delivered", created_at: 1, collected_at: null,
+    delivery_charge_cents: 500, items: [], ...order,
+  }));
+  t.mock.method(globalThis, "fetch", async (url) => Response.json(
+    url.includes("whatsapp-costs") ? { costs: [] } : { orders, more: false },
+  ));
+  let renderer;
+  await act(async () => { renderer = create(React.createElement(Sales, {
+    catalog: { products: [] }, refresh: async () => {},
+  })); });
+  t.after(() => act(() => renderer.unmount()));
+  await act(async () => renderer.root.findAllByType("button")
+    .find((button) => button.children.includes("الطلبات والتحصيل")).props.onClick());
+  const textOf = (node) => typeof node === "string" ? node : (node.children || []).map(textOf).join("");
+  const articles = renderer.root.findAllByType("article").map(textOf);
+  assert.match(articles[0], /ربح الطلب \$10\.00/);
+  assert.match(articles[0], /بانتظار التحصيل · \$39\.00/);
+  assert.match(articles[1], /ربح الطلب \$15\.00/);
+  assert.match(articles[1], /بانتظار التحصيل · \$50\.00/);
+  assert.match(articles[2], /ربح الطلب غير محدّد/);
+});
 const saved = {
   customer_name: "Synthetic Customer",
   phone: "+96170000001",
