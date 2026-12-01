@@ -1008,7 +1008,7 @@ export default function WhatsAppSales({ catalog, refresh }) {
             const profit =
               o.purchase_cents === null
                 ? null
-                : total - o.purchase_cents - o.delivery_cost_cents;
+                : o.subtotal_cents - o.purchase_cents;
             const returned = ["returned", "returned_damaged"].includes(
               o.status,
             );

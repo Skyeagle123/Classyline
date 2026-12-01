@@ -134,7 +134,7 @@ export async function whatsappSales({
        )
        SELECT COUNT(*) AS delivered_count, COUNT(*) - COUNT(purchase) AS missing_cost,
          COALESCE(SUM(subtotal),0) AS sales_cents, COALESCE(SUM(delivery_cost_cents),0) AS delivery_cents,
-         COALESCE(SUM(subtotal + delivery_charge_cents - delivery_cost_cents - purchase),0) AS profit_cents,
+         COALESCE(SUM(subtotal - purchase),0) AS profit_cents,
          COALESCE(SUM(CASE WHEN collected_at IS NULL THEN subtotal + delivery_charge_cents END),0) AS outstanding_cents
        FROM delivered`,
         )

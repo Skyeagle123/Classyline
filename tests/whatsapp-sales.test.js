@@ -366,8 +366,16 @@ test("WhatsApp orders share catalog stock, preserve transaction prices, and rest
     .get(delivered.id).business_day;
   const report = await (await call(path + "?day=" + day)).json();
   assert.equal(report.summary.delivered_count, 1);
-  assert.equal(report.summary.profit_cents, 1100);
+  assert.equal(report.summary.profit_cents, 1200);
   assert.equal(report.summary.outstanding_cents, 0);
+  for (const deliveryCost of [0, 500, 700]) {
+    DB.sqlite.prepare("UPDATE whatsapp_sales SET delivery_cost_cents = ? WHERE id = ?")
+      .run(deliveryCost, delivered.id);
+    const revised = await (await call(path + "?day=" + day)).json();
+    assert.equal(revised.summary.profit_cents, 1200);
+    assert.equal(revised.summary.sales_cents, 4200);
+    assert.equal(revised.summary.delivery_cents, deliveryCost);
+  }
   const products = await (
     await call(path + "?report=products&day=" + day)
   ).json();
