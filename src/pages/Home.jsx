@@ -18,11 +18,11 @@ export default function Home() {
     <>
       <section className="hero">
         <img
-          className="hero-cover"
-          src="/classyline-facebook-cover.webp"
-          alt="ClassyLine Women's Fashion — Everyday Elegance. A woman in a cream outfit beside a rack of clothing. Delivery throughout Lebanon and cash on delivery."
-          width="2056"
-          height="765"
+          className="hero-cover christmas-family-cover"
+          src="/classyline-christmas-family-cover.webp"
+          alt="A mother, father, daughter and son together in a cozy festive living room."
+          width="2061"
+          height="763"
           fetchPriority="high"
         />
         <div className="hero-content">

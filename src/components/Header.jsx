@@ -17,7 +17,7 @@ export default function Header() {
       <header className="sticky top-0 z-10">
         <div className="header-inner max-w-7xl mx-auto px-4 py-4 flex flex-wrap items-center gap-4">
           <a href="/" className="brand">
-            <img src="/classyline-logo.jpg" alt="ClassyLine Women’s Fashion" width="76" height="76" />
+            <img src="/classyline-christmas-family-logo.jpg" alt="ClassyLine — festive family logo" width="76" height="76" />
           </a>
           <nav aria-label="Shopping" className="header-bag ml-auto flex gap-2">
             <button className="navchip" onClick={() => setOpen(true)}>

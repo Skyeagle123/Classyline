@@ -458,3 +458,6 @@ body:has(dialog[open]) .floating-contact {
     transform: none;
   }
 }
+
+/* Keep the complete approved family banner visible on phones and desktop. */
+.hero-cover.christmas-family-cover { height: auto; object-fit: contain; }
