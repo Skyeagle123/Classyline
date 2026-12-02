@@ -2,7 +2,7 @@ import React from "react";
 import ProductCard from "../components/ProductCard.jsx";
 import { loadProducts } from "../utils.js";
 import { inCollection, collectionLabel } from "../catalog.js";
-import { pieceCount, cottonUnderwear } from "../../shared/categories.js";
+import { pieceCount, cottonUnderwear, sleepwear } from "../../shared/categories.js";
 
 const quickCategories = [
   ["pajamas-sleepwear", "Pajamas"],
@@ -90,6 +90,31 @@ export default function Category({ slug, quickShop = false }) {
             </a>
           ))}
         </nav>
+      )}
+      {(slug === "pajamas-sleepwear" || sleepwear.some((c) => c.slug === slug)) && (
+        <>
+          <nav aria-label="Pajamas & Sleepwear sections" className="flex flex-wrap gap-2 mb-6">
+            <a href="/category/pajamas-sleepwear" className="navchip"
+              aria-current={slug === "pajamas-sleepwear" ? "page" : undefined}>All</a>
+            {sleepwear.filter((c) => ["Women", "Men", "Kids"].includes(c.shortLabel)).map((c) => (
+              <a key={c.slug} href={`/category/${c.slug}`} className="navchip"
+                aria-current={slug === c.slug || (c.shortLabel === "Kids" &&
+                  ["pajamas-sleepwear-boys", "pajamas-sleepwear-girls"].includes(slug)) ? "page" : undefined}>
+                {c.shortLabel}
+              </a>
+            ))}
+          </nav>
+          {["pajamas-sleepwear-kids", "pajamas-sleepwear-boys", "pajamas-sleepwear-girls"].includes(slug) && (
+            <nav aria-label="Kids sleepwear sections" className="flex flex-wrap gap-2 mb-6">
+              {sleepwear.filter((c) => ["Kids", "Boys", "Girls"].includes(c.shortLabel)).map((c) => (
+                <a key={c.slug} href={`/category/${c.slug}`} className="navchip"
+                  aria-current={slug === c.slug ? "page" : undefined}>
+                  {c.shortLabel === "Kids" ? "All Kids" : c.shortLabel}
+                </a>
+              ))}
+            </nav>
+          )}
+        </>
       )}
       {!loading && !error && !products.length && (
         <div className="empty-state">

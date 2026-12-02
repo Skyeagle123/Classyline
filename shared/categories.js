@@ -31,6 +31,11 @@ export const cottonUnderwear = ["Men", "Women", "Boys", "Girls"].map((name) => (
   label: `Cotton & Underwear — ${name}`,
   shortLabel: name,
 }));
+export const sleepwear = ["Women", "Men", "Kids", "Boys", "Girls"].map((name) => ({
+  slug: `pajamas-sleepwear-${name.toLowerCase()}`,
+  label: `Pajamas & Sleepwear — ${name}`,
+  shortLabel: name,
+}));
 export const categoryGroups = [
   { slug: "clothing", label: "Clothing", categories: clothing },
   { slug: "accessories", label: "Accessories", categories: accessories },
@@ -39,6 +44,7 @@ export const collections = [
   { slug: "new-in", label: "New In" },
   ...clothing,
   ...cottonUnderwear,
+  ...sleepwear,
   ...accessories,
   { slug: "sale", label: "Sale" },
 ];
@@ -63,6 +69,13 @@ export function categorySlug(value) {
 export function inCollection(product, value) {
   const key = categorySlug(value);
   if (key === "shop-all") return true;
+  if (key === "pajamas-sleepwear" &&
+      sleepwear.some((category) => inCollection(product, category.slug)))
+    return true;
+  if (key === "pajamas-sleepwear-kids" &&
+      sleepwear.filter((category) => ["Boys", "Girls"].includes(category.shortLabel))
+        .some((category) => inCollection(product, category.slug)))
+    return true;
   if (key === "cotton-underwear" &&
       cottonUnderwear.some((category) => inCollection(product, category.slug)))
     return true;
