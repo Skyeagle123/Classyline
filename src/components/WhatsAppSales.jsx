@@ -460,6 +460,7 @@ export default function WhatsAppSales({ catalog, refresh }) {
   const [tab, setTab] = useState("order");
   const [costs, setCosts] = useState({});
   const [costEdits, setCostEdits] = useState({});
+  const [priceEdits, setPriceEdits] = useState({});
   const [stockEdits, setStockEdits] = useState({});
   const [query, setQuery] = useState("");
   const [stockCategory, setStockCategory] = useState("shop-all");
@@ -820,6 +821,29 @@ export default function WhatsAppSales({ catalog, refresh }) {
                 loading="lazy"
               />
               <p>{p.description}</p>
+              <form className="py-3" onSubmit={(e) => {
+                e.preventDefault();
+                run(async () => {
+                  await api(endpoint, json("PUT", {
+                    action: "price",
+                    product_id: p.id,
+                    price_cents: cents(priceEdits[p.id] ?? String(p.price_cents / 100)),
+                    expected_price_cents: p.price_cents,
+                  }));
+                  await refresh();
+                  setPriceEdits((current) => {
+                    const next = { ...current };
+                    delete next[p.id];
+                    return next;
+                  });
+                });
+              }}>
+                <Amount label="سعر المبيع على الموقع بالدولار (لكل الألوان والقياسات)"
+                  value={priceEdits[p.id] ?? String(p.price_cents / 100)}
+                  onChange={(value) => setPriceEdits({ ...priceEdits, [p.id]: value })} />
+                <p className="text-sm mt-1">هيدا السعر للطلبات الجديدة. الطلبيات المسجّلة بتحتفظ بسعر البيعة.</p>
+                <button className="navchip mt-2" disabled={busy}>احفظ سعر المبيع</button>
+              </form>
               <form
                 className="py-3"
                 onSubmit={(e) => {
