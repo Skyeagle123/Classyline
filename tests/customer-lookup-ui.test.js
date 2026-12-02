@@ -218,7 +218,7 @@ test("order image picker filters available stock by canonical categories without
         catalog: {
           products: [
             product("knit", "Knitwear", 2),
-            product("pj", "Pajamas", 1),
+            product("pj", "Pajamas & Sleepwear — Women", 1),
             product("empty", "Sets", 0),
           ],
         },
@@ -235,7 +235,8 @@ test("order image picker filters available stock by canonical categories without
       .find((button) =>
         button.findAllByType("bdi").some((bdi) => bdi.children.includes(label)),
       );
-  assert.ok(categoryButton("Pajamas & Sleepwear"));
+  assert.ok(categoryButton("Pajamas & Sleepwear — Women"));
+  assert.equal(categoryButton("Pajamas & Sleepwear"), undefined);
   assert.equal(categoryButton("Sets"), undefined);
   const panel = { open: true, querySelector: () => ({ focus() {} }) };
   await act(async () =>
@@ -255,7 +256,7 @@ test("order image picker filters available stock by canonical categories without
       .some((n) => n.children.includes("اختار من المخزون بالصور")),
   );
   await act(async () =>
-    categoryButton("Pajamas & Sleepwear").props.onClick({
+    categoryButton("Pajamas & Sleepwear — Women").props.onClick({
       currentTarget: { closest: () => panel },
     }),
   );
@@ -346,5 +347,38 @@ test("cotton categories open as one parent with All and audience filters in orde
     }
     await act(async () => button(children, "All").props.onClick(event));
     assert.equal(button(children, "All").props["aria-pressed"], true);
+  }
+});
+
+test('orders and inventory expose only four sleepwear audience buttons and filter each separately', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json({costs: []}));
+  const products = ['Women','Men','Boys','Girls'].map(name => ({
+    id: name, title: name, category: `Pajamas & Sleepwear — ${name}`,
+    image: `/${name}.jpg`, price_cents: 1500,
+    variants: [{id: `${name}-v`, size: 'M', color: 'Grey', stock: 1}],
+  }));
+  let renderer;
+  await act(async () => { renderer = create(React.createElement(Sales, {
+    catalog: {products}, refresh: async () => {},
+  })); });
+  t.after(() => act(() => renderer.unmount()));
+  const root=renderer.root;
+  const event={currentTarget:{closest:()=>({open:true,querySelector:()=>({focus(){}})})}};
+  for (const label of ['أقسام اختيار المنتج','أقسام المخزون']) {
+    if (label==='أقسام المخزون') await act(async()=>root.findAllByType('button').find(b=>b.children.includes('المخزون والكلفة')).props.onClick());
+    const group=root.findByProps({'aria-label':label});
+    const names=group.findAllByType('bdi').map(n=>n.children[0]).filter(n=>n.startsWith('Pajamas'));
+    assert.deepEqual(names, products.map(p=>p.category));
+    for (const p of products) {
+      const button=group.findAllByType('button').find(b=>b.findAllByType('bdi').some(n=>n.children.includes(p.category)));
+      await act(async()=>button.props.onClick(event));
+      assert.equal(button.props['aria-pressed'],true);
+      if (label==='أقسام اختيار المنتج') assert.deepEqual(root.findByType('ul').findAllByType('img').map(i=>i.props.src),[p.image]);
+      else {
+        const text=root.findAllByType('summary').flatMap(s=>s.findAllByType('bdi').map(n=>n.children[0]));
+        assert.ok(text.includes(p.title));
+        for (const other of products.filter(o=>o!==p)) assert.ok(!text.includes(other.title));
+      }
+    }
   }
 });

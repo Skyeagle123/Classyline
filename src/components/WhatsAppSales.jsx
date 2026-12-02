@@ -98,7 +98,8 @@ function AdminCategoryChoices({
         {[
           { slug: "shop-all", label: "كل المنتجات" },
           ...categories.filter(
-            ({ slug }) => !slug.startsWith("cotton-underwear-"),
+            ({ slug }) => !slug.startsWith("cotton-underwear-") &&
+              slug !== "pajamas-sleepwear" && slug !== "pajamas-sleepwear-kids",
           ),
         ].map(({ slug, label: name }) => {
           const isCotton = slug === "cotton-underwear";
