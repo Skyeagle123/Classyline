@@ -151,6 +151,20 @@ export async function whatsappSales({
 
   const input = await body(request);
   if (method === "PUT") {
+    if (input.action === "price") {
+      const product = text(input.product_id, 100);
+      const price = integer(input.price_cents, 0, 100000000);
+      const expected = integer(input.expected_price_cents, 0, 100000000);
+      const result = await db
+        .prepare("UPDATE products SET price_cents = ? WHERE id = ? AND price_cents = ?")
+        .bind(price, product, expected)
+        .run();
+      if (!result.meta.changes)
+        fail(409, "سعر المنتج تغيّر. حدّث الصفحة وحاول مرّة تانية.");
+      await db.prepare("INSERT INTO audit VALUES (?,?,?,?)")
+        .bind(crypto.randomUUID(), "inventory.price_edit", product, now).run();
+      return { ok: true };
+    }
     if (input.action === "stock") {
       const variant = text(input.variant_id, 100);
       const stock = integer(input.stock, 0, 1000000);

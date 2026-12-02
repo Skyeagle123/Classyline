@@ -382,3 +382,24 @@ test('orders and inventory expose only four sleepwear audience buttons and filte
     }
   }
 });
+
+test('inventory selling price form sends only the price and refreshes the catalog', async (t) => {
+  const writes=[]; let refreshes=0;
+  t.mock.method(globalThis,'fetch',async (url,options={})=>{
+    if(options.method==='PUT') writes.push(JSON.parse(options.body));
+    return Response.json({costs:[],ok:true});
+  });
+  const p={id:'price-product',title:'Pajama',category:'Pajamas & Sleepwear — Women',image:'/p.jpg',price_cents:1500,variants:[{id:'v',size:'M',color:'Blue',stock:3}]};
+  let renderer;
+  await act(async()=>{renderer=create(React.createElement(Sales,{catalog:{products:[p]},refresh:async()=>{refreshes++}}));});
+  t.after(()=>act(()=>renderer.unmount()));
+  const root=renderer.root;
+  await act(async()=>root.findAllByType('button').find(b=>b.children.includes('المخزون والكلفة')).props.onClick());
+  const form=root.findAllByType('form').find(f=>f.findAllByType('button').some(b=>b.children.includes('احفظ سعر المبيع')));
+  const beforeSave = refreshes;
+  assert.equal(form.findByType('input').props.value,'15');
+  await act(async()=>form.findByType('input').props.onChange({target:{value:'18.50'}}));
+  await act(async()=>form.props.onSubmit({preventDefault(){}}));
+  assert.deepEqual(writes,[{action:'price',product_id:'price-product',price_cents:1850,expected_price_cents:1500}]);
+  assert.equal(refreshes,beforeSave + 1);
+});

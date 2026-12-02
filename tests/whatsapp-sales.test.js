@@ -405,3 +405,24 @@ test("WhatsApp orders share catalog stock, preserve transaction prices, and rest
     missing_quantity: 0,
   });
 });
+
+test('inventory selling price edits require auth, reject stale values and preserve old sales and stock', async () => {
+  const DB=database(), origin='https://classyline.test';
+  DB.sqlite.exec("INSERT INTO products VALUES ('p','Pajama','Pajamas','','/p.jpg',1500,1); INSERT INTO variants VALUES ('v','p','M','Blue',5);");
+  DB.sqlite.prepare('INSERT INTO sessions VALUES (?,unixepoch()+3600)').run(await digest('price-test'));
+  const call=(path,method='GET',data,auth=true)=>handle(new Request(origin+'/api'+path,{method,headers:{Origin:origin,'Content-Type':'application/json',...(auth?{Cookie:'__Host-cl_session=price-test'}:{})},body:data===undefined?undefined:JSON.stringify(data)}),{DB});
+  const path='/admin/whatsapp-sales';
+  const price={action:'price',product_id:'p',price_cents:1800,expected_price_cents:1500};
+  assert.equal((await call(path,'PUT',price,false)).status,401);
+  assert.equal((await call(path,'POST',{id:'old-price-order',customer_name:'Test',phone:'70000000',city:'Beirut',address:'Test',delivery_charge_cents:0,delivery_cost_cents:0,items:[{variant_id:'v',qty:1,unit_cents:1400}]})).status,201);
+  const stock=DB.sqlite.prepare("SELECT stock FROM variants WHERE id='v'").get().stock;
+  for(const invalid of [-1,1.5,100000001]) assert.equal((await call(path,'PUT',{...price,price_cents:invalid})).status,400);
+  assert.equal((await call(path,'PUT',price)).status,200);
+  assert.equal((await call(path,'PUT',{...price,price_cents:2000})).status,409);
+  assert.equal(DB.sqlite.prepare("SELECT price_cents FROM products WHERE id='p'").get().price_cents,1800);
+  assert.equal(DB.sqlite.prepare("SELECT stock FROM variants WHERE id='v'").get().stock,stock);
+  assert.equal(DB.sqlite.prepare("SELECT unit_cents FROM whatsapp_sale_items WHERE sale_id='old-price-order'").get().unit_cents,1400);
+  assert.equal(DB.sqlite.prepare("SELECT COUNT(*) n FROM audit WHERE action='inventory.price_edit'").get().n,1);
+  const catalog=await (await call('/catalog')).json();
+  assert.equal(catalog.products.find(p=>p.id==='p').price_cents,1800);
+});
