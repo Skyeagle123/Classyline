@@ -1,5 +1,6 @@
 import { digest } from "./security.js";
 import { normalizePhone } from "./checkout.js";
+import { customerLedger } from "./customer-ledger.js";
 
 export async function whatsappSales({
   db,
@@ -13,6 +14,8 @@ export async function whatsappSales({
   fail,
 }) {
   if (method === "GET") {
+    if (url.searchParams.get("report") === "customers")
+      return customerLedger({ db, url, integer, fail });
     if (url.searchParams.has("customer")) {
       const query = (url.searchParams.get("customer") || "").trim();
       if (query.length > 100 || /[\x00-\x1f]/.test(query))
