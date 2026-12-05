@@ -6,6 +6,7 @@ import {
 import ProductSalesReport from "./ProductSalesReport.jsx";
 import MikExpressOrder from "./MikExpressOrder.jsx";
 import CustomerLookup from "./CustomerLookup.jsx";
+import CustomerLedger from "./CustomerLedger.jsx";
 import React, { useEffect, useState } from "react";
 import { api, money } from "../api.js";
 import { sortInventoryVariants } from "../variants.js";
@@ -573,6 +574,7 @@ export default function WhatsAppSales({ catalog, refresh }) {
           ["order", "طلب جديد"],
           ["stock", "المخزون والكلفة"],
           ["history", "الطلبات والتحصيل"],
+          ["customers", "الزبونات"],
           ["report", "جدول المبيعات والأرباح"],
         ].map(([id, label]) => (
           <button
@@ -594,6 +596,7 @@ export default function WhatsAppSales({ catalog, refresh }) {
       {error && <p role="alert">{error}</p>}
 
       {tab === "report" && <ProductSalesReport />}
+      {tab === "customers" && <CustomerLedger />}
 
       {tab === "order" && (
         <form onSubmit={saveOrder} className="space-y-4">
