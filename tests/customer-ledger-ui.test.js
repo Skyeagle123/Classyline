@@ -36,6 +36,7 @@ test("new manual orders can be held with a reason, and history prevents dispatch
     status: "confirmed",
     on_hold: 1,
     hold_note: "ناقص قطعة",
+    delivery_note: "مسموح فتح الكيس\nكلفة التبديل على الزبونة",
     created_at: 100,
     collected_at: null,
     delivery_charge_cents: 0,
@@ -97,10 +98,14 @@ test("new manual orders can be held with a reason, and history prevents dispatch
   const control = (label, type = "input") =>
     root
       .findAllByType("label")
-      .find((node) =>
-        node.children.some(
-          (child) => typeof child === "string" && child.includes(label),
-        ),
+      .find(
+        (node) =>
+          node.children.some(
+            (child) => typeof child === "string" && child.includes(label),
+          ) &&
+          node
+            .findAllByType(type)
+            .some((field) => typeof field.props.onChange === "function"),
       )
       .findByType(type);
   for (const [label, value] of [
@@ -140,9 +145,16 @@ test("new manual orders can be held with a reason, and history prevents dispatch
     control("سبب التعليق").props.onChange({ target: { value: "ناقص قطعة" } }),
   );
   await act(async () =>
+    control("ملاحظات التوصيل والتبديل", "textarea").props.onChange({
+      target: { value: order.delivery_note },
+    }),
+  );
+  await act(async () =>
     root.findByType("form").props.onSubmit({ preventDefault() {} }),
   );
   const post = requests.find((request) => request.method === "POST");
+  assert.equal(post.data.delivery_note, order.delivery_note);
+  assert.ok(textOf(root.findByType("article")).includes(order.delivery_note));
   assert.equal(post.data.on_hold, true);
   assert.equal(post.data.hold_note, "ناقص قطعة");
   assert.equal(post.data.items[0].variant_id, "v");
@@ -162,6 +174,30 @@ test("new manual orders can be held with a reason, and history prevents dispatch
   assert.equal(patch.data.on_hold, false);
   assert.equal(patch.data.expected_on_hold, true);
   assert.equal(dispatch().props.disabled, false);
+  await act(async () =>
+    root
+      .findAllByType("button")
+      .find((button) => button.children.includes("تعديل الطلب"))
+      .props.onClick(),
+  );
+  assert.equal(
+    control("ملاحظات التوصيل والتبديل", "textarea").props.value,
+    order.delivery_note,
+  );
+  await act(async () =>
+    control("ملاحظات التوصيل والتبديل", "textarea").props.onChange({
+      target: { value: "Changed note" },
+    }),
+  );
+  await act(async () =>
+    root.findByType("form").props.onSubmit({ preventDefault() {} }),
+  );
+  assert.equal(
+    requests.find(
+      (request) => request.method === "PATCH" && request.data.action === "edit",
+    ).data.delivery_note,
+    "Changed note",
+  );
 });
 const textOf = (node) =>
   typeof node === "string" ? node : (node.children || []).map(textOf).join("");

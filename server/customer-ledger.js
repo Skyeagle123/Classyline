@@ -25,7 +25,7 @@ export async function customerLedger({ db, url, integer, fail }) {
     SELECT 'whatsapp' AS source, s.id, s.customer_name, s.phone,
       COALESCE(s.city, '') AS city, s.address,
       CASE WHEN s.status='confirmed' AND s.on_hold=1 THEN 'on_hold' ELSE s.status END AS status, s.created_at,
-      s.hold_note,
+      s.hold_note, s.delivery_note,
       s.collected_at, s.delivery_charge_cents,
       COALESCE(SUM(i.unit_cents * i.qty), 0) AS sales_cents,
       CASE WHEN COUNT(i.variant_id) > 0 AND COUNT(i.cost_cents) = COUNT(i.variant_id)
@@ -36,7 +36,7 @@ export async function customerLedger({ db, url, integer, fail }) {
     GROUP BY s.id
     UNION ALL
     SELECT 'website', s.id, s.customer_name, s.phone, '', s.address, s.status,
-      s.created_at, '', NULL, s.delivery_cents, s.subtotal_cents, NULL,
+      s.created_at, '', '', NULL, s.delivery_cents, s.subtotal_cents, NULL,
       (SELECT json_group_array(json_object('title', title, 'color', color, 'size', size, 'qty', qty))
         FROM order_items WHERE order_id=s.id)
     FROM orders s

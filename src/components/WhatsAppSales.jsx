@@ -76,6 +76,23 @@ function Amount({ label, value, onChange }) {
   );
 }
 
+function DeliveryNoteField({ value, onChange }) {
+  return (
+    <label className="block">
+      ملاحظات التوصيل والتبديل (اختياري)
+      <textarea
+        className="input"
+        dir="auto"
+        rows={3}
+        maxLength={1000}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder="اكتب تعليمات فتح الكيس أو التبديل أو كلفة الإرجاع حسب الاتفاق"
+      />
+    </label>
+  );
+}
+
 function AdminCategoryChoices({
   categories,
   products,
@@ -100,8 +117,10 @@ function AdminCategoryChoices({
         {[
           { slug: "shop-all", label: "كل المنتجات" },
           ...categories.filter(
-            ({ slug }) => !slug.startsWith("cotton-underwear-") &&
-              slug !== "pajamas-sleepwear" && slug !== "pajamas-sleepwear-kids",
+            ({ slug }) =>
+              !slug.startsWith("cotton-underwear-") &&
+              slug !== "pajamas-sleepwear" &&
+              slug !== "pajamas-sleepwear-kids",
           ),
         ].map(({ slug, label: name }) => {
           const isCotton = slug === "cotton-underwear";
@@ -243,6 +262,7 @@ function OrderEditForm({ order, products, busy, onCancel, onSave }) {
     city: order.city ?? "",
     address: order.address,
   });
+  const [deliveryNote, setDeliveryNote] = useState(order.delivery_note || "");
   const [delivery, setDelivery] = useState({
     deliveryCharge: String(order.delivery_charge_cents / 100),
     deliveryCost: String(order.delivery_cost_cents / 100),
@@ -270,6 +290,7 @@ function OrderEditForm({ order, products, busy, onCancel, onSave }) {
         onSave({
           action: "edit",
           id: order.id,
+          delivery_note: deliveryNote,
           ...customer,
           delivery_charge_cents: cents(delivery.deliveryCharge),
           delivery_cost_cents: cents(delivery.deliveryCost),
@@ -282,6 +303,7 @@ function OrderEditForm({ order, products, busy, onCancel, onSave }) {
       }}
     >
       <h4 className="text-lg font-semibold">تعديل الطلب</h4>
+      <DeliveryNoteField value={deliveryNote} onChange={setDeliveryNote} />
       {Object.entries({
         customer_name: "اسم الزبونة",
         phone: "رقم الواتساب",
@@ -486,6 +508,7 @@ export default function WhatsAppSales({ catalog, refresh }) {
   const [orderId, setOrderId] = useState(() => crypto.randomUUID());
   const [onHold, setOnHold] = useState(false);
   const [holdNote, setHoldNote] = useState("");
+  const [deliveryNote, setDeliveryNote] = useState("");
   const products = catalog?.products ?? [];
   const allVariants = products.flatMap((p) =>
     p.variants.map((v) => ({ ...v, product: p })),
@@ -551,6 +574,7 @@ export default function WhatsAppSales({ catalog, refresh }) {
           id: orderId,
           on_hold: onHold,
           hold_note: onHold ? holdNote : "",
+          delivery_note: deliveryNote,
           ...customer,
           delivery_charge_cents: cents(delivery.deliveryCharge),
           delivery_cost_cents: cents(delivery.deliveryCost),
@@ -564,6 +588,7 @@ export default function WhatsAppSales({ catalog, refresh }) {
       setOrderId(crypto.randomUUID());
       setOnHold(false);
       setHoldNote("");
+      setDeliveryNote("");
       setCustomer({ customer_name: "", phone: "", city: "", address: "" });
       setDelivery({ deliveryCharge: "0", deliveryCost: "0" });
       setItems([blankItem()]);
@@ -768,22 +793,48 @@ export default function WhatsAppSales({ catalog, refresh }) {
                 onChange={(value) => setDelivery({ ...delivery, [id]: value })}
               />
             ))}
-            <label className="block">حالة الطلب الجديد
-              <select className="input" value={onHold ? "on_hold" : "confirmed"}
-                onChange={event => setOnHold(event.target.value === "on_hold")}>
+            <DeliveryNoteField
+              value={deliveryNote}
+              onChange={setDeliveryNote}
+            />
+            <label className="block">
+              حالة الطلب الجديد
+              <select
+                className="input"
+                value={onHold ? "on_hold" : "confirmed"}
+                onChange={(event) =>
+                  setOnHold(event.target.value === "on_hold")
+                }
+              >
                 <option value="confirmed">مؤكّد — جاهز للتحضير والإرسال</option>
-                <option value="on_hold">On hold — معلّق (ناقص قطعة أو بانتظار التأكيد)</option>
+                <option value="on_hold">
+                  On hold — معلّق (ناقص قطعة أو بانتظار التأكيد)
+                </option>
               </select>
             </label>
-            {onHold && <>
-              <label className="block">سبب التعليق (اختياري)
-                <input className="input" maxLength={300} value={holdNote}
-                  placeholder="مثلاً: ناقص قطعة، بانتظار وصولها"
-                  onChange={event => setHoldNote(event.target.value)} />
-              </label>
-              <p>سجّل القطع المتوفّرة؛ بتضل محجوزة. بتقدر تضيف القطعة الناقصة بتعديل الطلب لما تتوفّر.</p>
-            </>}
-            <button className="btn">{onHold ? "سجّل الطلب On hold واحجز القطع" : "سجّل الطلب واحجز القطع"}</button>
+            {onHold && (
+              <>
+                <label className="block">
+                  سبب التعليق (اختياري)
+                  <input
+                    className="input"
+                    maxLength={300}
+                    value={holdNote}
+                    placeholder="مثلاً: ناقص قطعة، بانتظار وصولها"
+                    onChange={(event) => setHoldNote(event.target.value)}
+                  />
+                </label>
+                <p>
+                  سجّل القطع المتوفّرة؛ بتضل محجوزة. بتقدر تضيف القطعة الناقصة
+                  بتعديل الطلب لما تتوفّر.
+                </p>
+              </>
+            )}
+            <button className="btn">
+              {onHold
+                ? "سجّل الطلب On hold واحجز القطع"
+                : "سجّل الطلب واحجز القطع"}
+            </button>
           </fieldset>
         </form>
       )}
@@ -846,28 +897,45 @@ export default function WhatsAppSales({ catalog, refresh }) {
                 loading="lazy"
               />
               <p>{p.description}</p>
-              <form className="py-3" onSubmit={(e) => {
-                e.preventDefault();
-                run(async () => {
-                  await api(endpoint, json("PUT", {
-                    action: "price",
-                    product_id: p.id,
-                    price_cents: cents(priceEdits[p.id] ?? String(p.price_cents / 100)),
-                    expected_price_cents: p.price_cents,
-                  }));
-                  await refresh();
-                  setPriceEdits((current) => {
-                    const next = { ...current };
-                    delete next[p.id];
-                    return next;
+              <form
+                className="py-3"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  run(async () => {
+                    await api(
+                      endpoint,
+                      json("PUT", {
+                        action: "price",
+                        product_id: p.id,
+                        price_cents: cents(
+                          priceEdits[p.id] ?? String(p.price_cents / 100),
+                        ),
+                        expected_price_cents: p.price_cents,
+                      }),
+                    );
+                    await refresh();
+                    setPriceEdits((current) => {
+                      const next = { ...current };
+                      delete next[p.id];
+                      return next;
+                    });
                   });
-                });
-              }}>
-                <Amount label="سعر المبيع على الموقع بالدولار (لكل الألوان والقياسات)"
+                }}
+              >
+                <Amount
+                  label="سعر المبيع على الموقع بالدولار (لكل الألوان والقياسات)"
                   value={priceEdits[p.id] ?? String(p.price_cents / 100)}
-                  onChange={(value) => setPriceEdits({ ...priceEdits, [p.id]: value })} />
-                <p className="text-sm mt-1">هيدا السعر للطلبات الجديدة. الطلبيات المسجّلة بتحتفظ بسعر البيعة.</p>
-                <button className="navchip mt-2" disabled={busy}>احفظ سعر المبيع</button>
+                  onChange={(value) =>
+                    setPriceEdits({ ...priceEdits, [p.id]: value })
+                  }
+                />
+                <p className="text-sm mt-1">
+                  هيدا السعر للطلبات الجديدة. الطلبيات المسجّلة بتحتفظ بسعر
+                  البيعة.
+                </p>
+                <button className="navchip mt-2" disabled={busy}>
+                  احفظ سعر المبيع
+                </button>
               </form>
               <form
                 className="py-3"
@@ -1067,7 +1135,10 @@ export default function WhatsAppSales({ catalog, refresh }) {
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 flex-1 space-y-2 break-words">
                     <h3 className="text-xl">
-                      {o.customer_name} · {o.status === "confirmed" && o.on_hold ? "On hold — معلّق" : statusLabel[o.status]}
+                      {o.customer_name} ·{" "}
+                      {o.status === "confirmed" && o.on_hold
+                        ? "On hold — معلّق"
+                        : statusLabel[o.status]}
                     </h3>
                     <p>
                       <bdi>{o.phone}</bdi> ·{" "}
@@ -1124,6 +1195,12 @@ export default function WhatsAppSales({ catalog, refresh }) {
                   توصيل على الزبونة {money(o.delivery_charge_cents)} · كلفة
                   التوصيل {money(o.delivery_cost_cents)}
                 </p>
+                {o.delivery_note && (
+                  <p className="whitespace-pre-wrap">
+                    <strong>ملاحظات التوصيل والتبديل: </strong>
+                    {o.delivery_note}
+                  </p>
+                )}
                 {o.status === "delivered" && (
                   <p>
                     {o.collected_at ? "تم التحصيل" : "بانتظار التحصيل"} ·{" "}
@@ -1139,12 +1216,18 @@ export default function WhatsAppSales({ catalog, refresh }) {
                 {o.status === "confirmed" && !o.on_hold && (
                   <MikExpressOrder key={o.city ?? ""} order={o} />
                 )}
-                {o.status === "confirmed" && !o.collected_at && <OrderHoldControls
-                  order={o} busy={busy}
-                  onChange={changes => run(async () => {
-                    await api(endpoint, json("PATCH", changes));
-                    await loadOrders();
-                  })} />}
+                {o.status === "confirmed" && !o.collected_at && (
+                  <OrderHoldControls
+                    order={o}
+                    busy={busy}
+                    onChange={(changes) =>
+                      run(async () => {
+                        await api(endpoint, json("PATCH", changes));
+                        await loadOrders();
+                      })
+                    }
+                  />
+                )}
                 {["confirmed", "dispatched"].includes(o.status) &&
                   !o.collected_at &&
                   (editingOrder === o.id ? (
@@ -1178,7 +1261,10 @@ export default function WhatsAppSales({ catalog, refresh }) {
                       <button
                         className="navchip"
                         key={status}
-                        disabled={busy || (status === "dispatched" && Boolean(o.on_hold))}
+                        disabled={
+                          busy ||
+                          (status === "dispatched" && Boolean(o.on_hold))
+                        }
                         onClick={() =>
                           run(async () => {
                             await api(

@@ -112,7 +112,7 @@ export async function whatsappSales({
     const rows = await db
       .prepare(
         `SELECT s.id, customer_name, phone, address, city, status, created_at, dispatched_at,
-        delivered_at, collected_at, delivery_charge_cents, delivery_cost_cents, on_hold, hold_note,
+        delivered_at, collected_at, delivery_charge_cents, delivery_cost_cents, on_hold, hold_note, delivery_note,
         SUM(i.unit_cents * i.qty) AS subtotal_cents,
         CASE WHEN COUNT(i.cost_cents) = COUNT(*) THEN SUM(i.cost_cents * i.qty) END AS purchase_cents,
         json_group_array(json_object('variant_id', i.variant_id, 'title', i.title, 'size', i.size, 'color', i.color,
@@ -159,13 +159,17 @@ export async function whatsappSales({
       const price = integer(input.price_cents, 0, 100000000);
       const expected = integer(input.expected_price_cents, 0, 100000000);
       const result = await db
-        .prepare("UPDATE products SET price_cents = ? WHERE id = ? AND price_cents = ?")
+        .prepare(
+          "UPDATE products SET price_cents = ? WHERE id = ? AND price_cents = ?",
+        )
         .bind(price, product, expected)
         .run();
       if (!result.meta.changes)
         fail(409, "سعر المنتج تغيّر. حدّث الصفحة وحاول مرّة تانية.");
-      await db.prepare("INSERT INTO audit VALUES (?,?,?,?)")
-        .bind(crypto.randomUUID(), "inventory.price_edit", product, now).run();
+      await db
+        .prepare("INSERT INTO audit VALUES (?,?,?,?)")
+        .bind(crypto.randomUUID(), "inventory.price_edit", product, now)
+        .run();
       return { ok: true };
     }
     if (input.action === "stock") {
@@ -240,19 +244,32 @@ export async function whatsappSales({
   const id = text(input.id, 80);
   if (method === "PATCH") {
     if (input.action === "hold") {
-      if (typeof input.on_hold !== "boolean" || typeof input.expected_on_hold !== "boolean")
+      if (
+        typeof input.on_hold !== "boolean" ||
+        typeof input.expected_on_hold !== "boolean"
+      )
         fail(400, "Choose the hold state");
       const note = holdNote(input.hold_note, fail);
-      const result = await db.prepare(`UPDATE whatsapp_sales SET on_hold=?, hold_note=?
-        WHERE id=? AND status='confirmed' AND collected_at IS NULL AND on_hold=?`)
-        .bind(Number(input.on_hold), input.on_hold ? note : "", id, Number(input.expected_on_hold)).run();
-      if (!result.meta.changes) fail(409, "الطلب تغيّر. حدّث الصفحة؛ التعليق متاح قبل الإرسال فقط.");
+      const result = await db
+        .prepare(
+          `UPDATE whatsapp_sales SET on_hold=?, hold_note=?
+        WHERE id=? AND status='confirmed' AND collected_at IS NULL AND on_hold=?`,
+        )
+        .bind(
+          Number(input.on_hold),
+          input.on_hold ? note : "",
+          id,
+          Number(input.expected_on_hold),
+        )
+        .run();
+      if (!result.meta.changes)
+        fail(409, "الطلب تغيّر. حدّث الصفحة؛ التعليق متاح قبل الإرسال فقط.");
       return { ok: true };
     }
     if (input.action === "edit") {
       const current = await db
         .prepare(
-          "SELECT status, collected_at, city FROM whatsapp_sales WHERE id = ?",
+          "SELECT status, collected_at, city, delivery_note FROM whatsapp_sales WHERE id = ?",
         )
         .bind(id)
         .first();
@@ -265,6 +282,10 @@ export async function whatsappSales({
       const { name, phone, address, city, charge, delivery, items } =
         saleDetails(input);
       const savedCity = input.city === undefined ? current.city : city;
+      const savedDeliveryNote =
+        input.delivery_note === undefined
+          ? current.delivery_note
+          : deliveryNote(input.delivery_note, fail);
       const hash = await digest(
         JSON.stringify([
           name,
@@ -274,6 +295,7 @@ export async function whatsappSales({
           delivery,
           items,
           ...(savedCity ? [savedCity] : []),
+          ...(savedDeliveryNote ? ["delivery_note", savedDeliveryNote] : []),
         ]),
       );
       const oldItems = (
@@ -288,7 +310,7 @@ export async function whatsappSales({
         db
           .prepare(
             `UPDATE whatsapp_sales SET request_hash = ?, customer_name = ?, phone = ?, address = ?, city = ?,
-              delivery_charge_cents = ?, delivery_cost_cents = ?
+              delivery_charge_cents = ?, delivery_cost_cents = ?, delivery_note = ?
              WHERE id = ? AND status = ? AND collected_at IS NULL`,
           )
           .bind(
@@ -299,6 +321,7 @@ export async function whatsappSales({
             savedCity,
             charge,
             delivery,
+            savedDeliveryNote,
             id,
             current.status,
           ),
@@ -360,7 +383,19 @@ export async function whatsappSales({
        WHERE id = ? AND status = ? AND collected_at IS NULL
          AND (? != 'dispatched' OR on_hold = 0)`,
       )
-      .bind(status, status, status, now, status, now, status, now, id, from, status)
+      .bind(
+        status,
+        status,
+        status,
+        now,
+        status,
+        now,
+        status,
+        now,
+        id,
+        from,
+        status,
+      )
       .run();
     if (!result.meta.changes)
       fail(409, "Order changed. Refresh to see its status.");
@@ -373,6 +408,7 @@ export async function whatsappSales({
     fail(400, "Choose the hold state");
   const onHold = input.on_hold === true;
   const note = holdNote(input.hold_note, fail);
+  const shipmentNote = deliveryNote(input.delivery_note, fail);
   if (!onHold && note) fail(400, "ملاحظة التعليق بدها طلب On hold");
   const hash = await digest(
     JSON.stringify([
@@ -384,6 +420,7 @@ export async function whatsappSales({
       items,
       ...(city ? [city] : []),
       ...(onHold ? ["on_hold", note] : []),
+      ...(shipmentNote ? ["delivery_note", shipmentNote] : []),
     ]),
   );
   async function alreadySaved() {
@@ -400,7 +437,7 @@ export async function whatsappSales({
     db
       .prepare(
         `INSERT INTO whatsapp_sales(id, request_hash, customer_name, phone, address, city,
-        delivery_charge_cents, delivery_cost_cents, created_at, business_day, on_hold, hold_note) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+        delivery_charge_cents, delivery_cost_cents, created_at, business_day, on_hold, hold_note, delivery_note) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       )
       .bind(
         id,
@@ -415,6 +452,7 @@ export async function whatsappSales({
         businessDay(now),
         Number(onHold),
         note,
+        shipmentNote,
       ),
     ...items.map(([variant, qty, price]) =>
       db
@@ -442,9 +480,23 @@ export async function whatsappSales({
 }
 
 function holdNote(value = "", fail) {
-  if (typeof value !== "string" || value.length > 300 || /[\x00-\x1f]/.test(value)) {
+  if (
+    typeof value !== "string" ||
+    value.length > 300 ||
+    /[\x00-\x1f]/.test(value)
+  ) {
     fail(400, "ملاحظة التعليق لازم تكون نص حتى 300 حرف");
   }
+  return value.trim();
+}
+
+function deliveryNote(value = "", fail) {
+  if (
+    typeof value !== "string" ||
+    value.length > 1000 ||
+    /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value)
+  )
+    fail(400, "ملاحظات التوصيل لازم تكون نص حتى 1000 حرف");
   return value.trim();
 }
 

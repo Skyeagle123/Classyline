@@ -2,7 +2,7 @@ import React, { useRef, useState } from "react";
 
 const ordersUrl = "https://app.mikexpress.com/member/orders";
 
-function CopyField({ label, value, onChange, onStatus }) {
+function CopyField({ label, value, onChange, onStatus, multiline = false }) {
   const inputRef = useRef(null);
   async function copy() {
     try {
@@ -15,16 +15,18 @@ function CopyField({ label, value, onChange, onStatus }) {
     }
   }
 
+  const Field = multiline ? "textarea" : "input";
   return (
     <div className="flex flex-wrap items-end gap-2">
       <label className="min-w-36 flex-1">
         {label}
-        <input
+        <Field
           ref={inputRef}
           dir="auto"
           className="input"
           value={value}
           readOnly={!onChange}
+          rows={multiline ? 3 : undefined}
           onChange={onChange && ((event) => onChange(event.target.value))}
         />
       </label>
@@ -64,6 +66,7 @@ export default function MikExpressOrder({ order }) {
     ["المدينة", city, setCity],
     ["العنوان التفصيلي", order.address],
     ["تفاصيل القطع", packageDescription],
+    ["ملاحظات التوصيل والتبديل", order.delivery_note || "", undefined, true],
     [
       "الكمية الإجمالية",
       String(order.items.reduce((sum, item) => sum + item.qty, 0)),
@@ -89,10 +92,10 @@ export default function MikExpressOrder({ order }) {
           افتح Bulk Create بـMikExpress. انسخ كل خانة والصقها بمطرحها، وراجع
           الطلب قبل الحفظ. إذا كانت المدينة فاضية، فيك تضيفها من تعديل الطلب.
         </p>
-        {fields.map(([label, value, onChange]) => (
+        {fields.map(([label, value, onChange, multiline]) => (
           <CopyField
             key={label}
-            {...{ label, value, onChange }}
+            {...{ label, value, onChange, multiline }}
             onStatus={setStatus}
           />
         ))}

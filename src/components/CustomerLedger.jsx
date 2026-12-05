@@ -190,6 +190,12 @@ export default function CustomerLedger() {
                           <summary className="cursor-pointer">
                             عرض التفاصيل
                           </summary>
+                          {order.delivery_note && (
+                            <p className="whitespace-pre-wrap">
+                              <strong>ملاحظات التوصيل والتبديل: </strong>
+                              {order.delivery_note}
+                            </p>
+                          )}
                           <p>
                             {[order.city, order.address]
                               .filter(Boolean)
