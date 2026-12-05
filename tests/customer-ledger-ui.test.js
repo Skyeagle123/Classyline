@@ -24,6 +24,145 @@ new Function("require", "module", "exports", compiled.outputFiles[0].text)(
   module.exports,
 );
 const { Sales } = module.exports;
+
+test("new manual orders can be held with a reason, and history prevents dispatch until released", async (t) => {
+  const requests = [];
+  const order = {
+    id: "held",
+    customer_name: "Synthetic Customer",
+    phone: "+96170000001",
+    address: "Test",
+    city: "Baabda",
+    status: "confirmed",
+    on_hold: 1,
+    hold_note: "ناقص قطعة",
+    created_at: 100,
+    collected_at: null,
+    delivery_charge_cents: 0,
+    delivery_cost_cents: 0,
+    subtotal_cents: 1800,
+    purchase_cents: 1000,
+    items: [
+      {
+        variant_id: "v",
+        title: "Synthetic set",
+        color: "Navy Blue",
+        size: "12 Years",
+        qty: 1,
+        unit_cents: 1800,
+      },
+    ],
+  };
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    const method = options.method || "GET";
+    const data = options.body && JSON.parse(options.body);
+    requests.push({ url, method, data });
+    if (method === "POST")
+      return Response.json({ id: "held" }, { status: 201 });
+    if (method === "PATCH") {
+      order.on_hold = Number(data.on_hold);
+      order.hold_note = data.hold_note;
+      return Response.json({ ok: true });
+    }
+    return Response.json(
+      url.includes("whatsapp-costs")
+        ? { costs: [] }
+        : { orders: [order], more: false },
+    );
+  });
+  let renderer;
+  await act(async () => {
+    renderer = create(
+      React.createElement(Sales, {
+        catalog: {
+          products: [
+            {
+              id: "p",
+              title: "Synthetic set",
+              category: "Pajamas",
+              image: "/p.jpg",
+              price_cents: 1800,
+              variants: [
+                { id: "v", size: "12 Years", color: "Navy Blue", stock: 10 },
+              ],
+            },
+          ],
+        },
+        refresh: async () => {},
+      }),
+    );
+  });
+  t.after(() => act(() => renderer.unmount()));
+  const root = renderer.root;
+  const control = (label, type = "input") =>
+    root
+      .findAllByType("label")
+      .find((node) =>
+        node.children.some(
+          (child) => typeof child === "string" && child.includes(label),
+        ),
+      )
+      .findByType(type);
+  for (const [label, value] of [
+    ["اسم الزبونة", "Synthetic Customer"],
+    ["رقم الواتساب", "70000001"],
+    ["المنطقة والعنوان", "Test"],
+  ])
+    await act(async () => control(label).props.onChange({ target: { value } }));
+  await act(async () =>
+    root
+      .findAllByType("button")
+      .find((button) =>
+        button
+          .findAllByType("span")
+          .some((span) => span.children.includes("Synthetic set")),
+      )
+      .props.onClick({
+        currentTarget: {
+          closest: () => ({
+            open: true,
+            querySelector: () => ({ focus() {} }),
+          }),
+        },
+      }),
+  );
+  await act(async () =>
+    control("القياس واللون", "select").props.onChange({
+      target: { value: "v" },
+    }),
+  );
+  await act(async () =>
+    control("حالة الطلب الجديد", "select").props.onChange({
+      target: { value: "on_hold" },
+    }),
+  );
+  await act(async () =>
+    control("سبب التعليق").props.onChange({ target: { value: "ناقص قطعة" } }),
+  );
+  await act(async () =>
+    root.findByType("form").props.onSubmit({ preventDefault() {} }),
+  );
+  const post = requests.find((request) => request.method === "POST");
+  assert.equal(post.data.on_hold, true);
+  assert.equal(post.data.hold_note, "ناقص قطعة");
+  assert.equal(post.data.items[0].variant_id, "v");
+  assert.match(textOf(root.findByType("article")), /On hold/);
+  const dispatch = () =>
+    root
+      .findAllByType("button")
+      .find((button) => button.children.includes("طلع مع الديليفري"));
+  assert.equal(dispatch().props.disabled, true);
+  await act(async () =>
+    root
+      .findAllByType("button")
+      .find((button) => button.children.includes("جاهز للإرسال — فكّ التعليق"))
+      .props.onClick(),
+  );
+  const patch = requests.find((request) => request.method === "PATCH");
+  assert.equal(patch.data.on_hold, false);
+  assert.equal(patch.data.expected_on_hold, true);
+  assert.equal(dispatch().props.disabled, false);
+});
 const textOf = (node) =>
   typeof node === "string" ? node : (node.children || []).map(textOf).join("");
 const makeReport = () => ({
@@ -107,7 +246,7 @@ test("dedicated customer tab opens all names without search and shows status, me
   assert.match(rows[0], /\$10\.00/);
   assert.match(rows[0], /\$39\.00/);
   assert.match(rows[1], /Customer B/);
-  assert.match(rows[1], /On hold/);
+  assert.match(rows[1], /بانتظار تأكيد طلب الموقع/);
   assert.match(rows[1], /غير محدّد/);
   assert.ok(
     root.findAllByType("select").some((select) => select.props.value === ""),

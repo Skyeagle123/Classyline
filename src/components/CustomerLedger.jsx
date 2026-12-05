@@ -2,7 +2,8 @@ import React, { useEffect, useState } from "react";
 import { api, money } from "../api.js";
 
 const statuses = {
-  pending: "قيد الانتظار (On hold)",
+  pending: "بانتظار تأكيد طلب الموقع",
+  on_hold: "On hold — معلّق",
   confirmed: "مؤكّد — بانتظار الإرسال",
   dispatched: "مع الدليفري",
   delivered: "تم التسليم",
@@ -146,6 +147,9 @@ export default function CustomerLedger() {
                         <span className="block">
                           {statuses[order.status] || order.status}
                         </span>
+                        {order.status === "on_hold" && order.hold_note && (
+                          <span className="block">{order.hold_note}</span>
+                        )}
                         {order.source === "whatsapp" &&
                           order.status === "delivered" && (
                             <span className="block">
