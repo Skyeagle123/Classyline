@@ -529,9 +529,6 @@ export default function WhatsAppSales({ catalog, refresh }) {
       inCollection(product, stockCategory) &&
       product.title.toLowerCase().includes(query.trim().toLowerCase()),
   );
-  const stockedProducts = products.filter((product) =>
-    product.variants.some((variant) => variant.stock > 0),
-  );
   const json = (method, data) => ({ method, body: JSON.stringify(data) });
 
   async function loadCosts() {
@@ -670,14 +667,12 @@ export default function WhatsAppSales({ catalog, refresh }) {
             {items.map((item, index) => {
               const variant = byId.get(item.variant_id);
               const product = products.find((p) => p.id === item.product_id);
-              const options = (product?.variants ?? []).filter(
-                (v) => v.stock > 0,
-              );
+              const options = product?.variants ?? [];
               return (
                 <fieldset key={index} className="card p-3 space-y-2">
                   <legend>قطعة {index + 1}</legend>
                   <ProductImagePicker
-                    products={stockedProducts}
+                    products={products}
                     selectedId={item.product_id}
                     onPick={(candidate) => {
                       if (candidate.id !== item.product_id) {
@@ -717,21 +712,20 @@ export default function WhatsAppSales({ catalog, refresh }) {
                           ? "اختار القياس واللون"
                           : "اختار المنتج أول شي"}
                       </option>
-                      {variant?.stock === 0 && (
-                        <option value={variant.id} disabled>
-                          {variant.color} · {variant.size} · نفد المخزون
-                        </option>
-                      )}
                       {options.map((v) => (
                         <option
                           key={v.id}
                           value={v.id}
-                          disabled={items.some(
-                            (other, i) =>
-                              i !== index && other.variant_id === v.id,
-                          )}
+                          disabled={
+                            v.stock <= 0 ||
+                            items.some(
+                              (other, i) =>
+                                i !== index && other.variant_id === v.id,
+                            )
+                          }
                         >
                           {v.color} · {v.size} ({v.stock})
+                          {v.stock === 0 ? " — نفد المخزون" : ""}
                         </option>
                       ))}
                     </select>
