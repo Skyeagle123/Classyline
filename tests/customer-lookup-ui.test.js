@@ -199,7 +199,7 @@ test("empty results and lookup failures leave manual customer entry available", 
   );
 });
 
-test("order image picker filters available stock by canonical categories without selecting a product", async (t) => {
+test("order image picker filters all products by canonical categories without selecting a product", async (t) => {
   t.mock.method(globalThis, "fetch", async () => Response.json({ costs: [] }));
   const product = (id, category, stock) => ({
     id,
@@ -237,7 +237,7 @@ test("order image picker filters available stock by canonical categories without
       );
   assert.ok(categoryButton("Pajamas & Sleepwear — Women"));
   assert.equal(categoryButton("Pajamas & Sleepwear"), undefined);
-  assert.equal(categoryButton("Sets"), undefined);
+  assert.ok(categoryButton("Sets"));
   const panel = { open: true, querySelector: () => ({ focus() {} }) };
   await act(async () =>
     categoryButton("Knitwear").props.onClick({
@@ -272,7 +272,7 @@ test("order image picker filters available stock by canonical categories without
       currentTarget: { closest: () => panel },
     }),
   );
-  assert.equal(root.findByType("ul").findAllByType("li").length, 2);
+  assert.equal(root.findByType("ul").findAllByType("li").length, 3);
 });
 
 test("cotton categories open as one parent with All and audience filters in orders and inventory", async (t) => {
@@ -402,4 +402,109 @@ test('inventory selling price form sends only the price and refreshes the catalo
   await act(async()=>form.props.onSubmit({preventDefault(){}}));
   assert.deepEqual(writes,[{action:'price',product_id:'price-product',price_cents:1850,expected_price_cents:1500}]);
   assert.equal(refreshes,beforeSave + 1);
+});
+
+test("unisex Kids pajamas appear in Boys and Girls in orders and inventory, including zero-stock sizes", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => Response.json({ costs: [] }));
+  const p = {
+    id: "kids-christmas",
+    title: "Kids Red Christmas Pajamas",
+    category: "Pajamas & Sleepwear — Kids",
+    image: "/kids.jpg",
+    price_cents: 800,
+    variants: [
+      { id: "two", size: "2 Years", color: "Red", stock: 2 },
+      { id: "four", size: "4 Years", color: "Red", stock: 0 },
+    ],
+  };
+  let renderer;
+  await act(async () => {
+    renderer = create(
+      React.createElement(Sales, {
+        catalog: { products: [p] },
+        refresh: async () => {},
+      }),
+    );
+  });
+  t.after(() => act(() => renderer.unmount()));
+  const root = renderer.root;
+  const event = {
+    currentTarget: {
+      closest: () => ({ open: true, querySelector: () => ({ focus() {} }) }),
+    },
+  };
+  for (const audience of ["Boys", "Girls"]) {
+    const group = root.findByProps({ "aria-label": "أقسام اختيار المنتج" });
+    const button = group
+      .findAllByType("button")
+      .find((b) =>
+        b
+          .findAllByType("bdi")
+          .some((n) =>
+            n.children.includes("Pajamas & Sleepwear — " + audience),
+          ),
+      );
+    assert.ok(button);
+    await act(async () => button.props.onClick(event));
+    assert.deepEqual(
+      root
+        .findByType("ul")
+        .findAllByType("img")
+        .map((i) => i.props.src),
+      [p.image],
+    );
+  }
+  await act(async () =>
+    root.findByType("ul").findByType("button").props.onClick(event),
+  );
+  const select = root
+    .findAllByType("select")
+    .find((n) =>
+      n.findAllByType("option").some((o) => o.props.value === "four"),
+    );
+  const option = (id) =>
+    select.findAllByType("option").find((o) => o.props.value === id);
+  assert.equal(option("two").props.disabled, false);
+  assert.equal(option("four").props.disabled, true);
+  assert.match(option("four").children.join(""), /0.*نفد المخزون/);
+  await act(async () =>
+    renderer.update(
+      React.createElement(Sales, {
+        catalog: {
+          products: [
+            { ...p, variants: p.variants.map((v) => ({ ...v, stock: 2 })) },
+          ],
+        },
+        refresh: async () => {},
+      }),
+    ),
+  );
+  assert.equal(option("four").props.disabled, false);
+  assert.match(option("four").children.join(""), /2/);
+  await act(async () =>
+    root
+      .findAllByType("button")
+      .find((b) => b.children.includes("المخزون والكلفة"))
+      .props.onClick(),
+  );
+  const inventory = root.findByProps({ "aria-label": "أقسام المخزون" });
+  for (const audience of ["Boys", "Girls"]) {
+    const b = inventory
+      .findAllByType("button")
+      .find((b) =>
+        b
+          .findAllByType("bdi")
+          .some((n) =>
+            n.children.includes("Pajamas & Sleepwear — " + audience),
+          ),
+      );
+    await act(async () => b.props.onClick(event));
+    assert.ok(
+      root
+        .findAllByType("summary")
+        .some((s) =>
+          s.findAllByType("bdi").some((n) => n.children.includes(p.title)),
+        ),
+    );
+  }
 });

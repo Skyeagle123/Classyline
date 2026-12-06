@@ -69,6 +69,17 @@ export function categorySlug(value) {
 export function inCollection(product, value) {
   const key = categorySlug(value);
   if (key === "shop-all") return true;
+  // Unisex kids' sleepwear belongs in both audience lists. Check direct tags
+  // rather than recursing through Kids, which also aggregates Boys and Girls.
+  if (
+    ["pajamas-sleepwear-boys", "pajamas-sleepwear-girls"].includes(key) &&
+    (categorySlug(product.category) === "pajamas-sleepwear-kids" ||
+      product.collections?.some(
+        (entry) => categorySlug(entry) === "pajamas-sleepwear-kids",
+      ))
+  )
+    return true;
+
   if (key === "pajamas-sleepwear" &&
       sleepwear.some((category) => inCollection(product, category.slug)))
     return true;
