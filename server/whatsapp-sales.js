@@ -109,6 +109,21 @@ export async function whatsappSales({
         more: rows.results.length > 30,
       };
     }
+    const query = (url.searchParams.get("q") || "").trim();
+    if (query.length > 100 || /[\x00-\x1f]/.test(query))
+      fail(400, "أدخل اسم أو رقم حتى 100 حرف");
+    let digits = query.replace(/[٠-٩۰-۹]/g, (digit) =>
+      String(
+        "٠١٢٣٤٥٦٧٨٩".includes(digit)
+          ? "٠١٢٣٤٥٦٧٨٩".indexOf(digit)
+          : "۰۱۲۳۴۵۶۷۸۹".indexOf(digit),
+      ),
+    );
+    digits = /^[+\d ()-]+$/.test(digits) ? digits.replace(/\D/g, "") : "";
+    if (digits.startsWith("00")) digits = digits.slice(2);
+    else if (digits.startsWith("0")) digits = digits.slice(1);
+    const matchingCustomer = `(? = '' OR instr(lower(s.customer_name), lower(?)) > 0
+      OR (? <> '' AND instr(s.phone, ?) > 0))`;
     const rows = await db
       .prepare(
         `SELECT s.id, customer_name, phone, address, city, status, created_at, dispatched_at,
@@ -118,10 +133,10 @@ export async function whatsappSales({
         json_group_array(json_object('variant_id', i.variant_id, 'title', i.title, 'size', i.size, 'color', i.color,
           'qty', i.qty, 'unit_cents', i.unit_cents)) AS items
        FROM whatsapp_sales s JOIN whatsapp_sale_items i ON i.sale_id = s.id
-       WHERE (? IS NULL OR s.business_day = ?)
+       WHERE (? IS NULL OR s.business_day = ?) AND ${matchingCustomer}
        GROUP BY s.id ORDER BY s.created_at DESC, s.id DESC LIMIT 31 OFFSET ?`,
       )
-      .bind(day, day, offset)
+      .bind(day, day, query, query, digits, digits, offset)
       .all();
     const summary =
       day &&
@@ -132,7 +147,7 @@ export async function whatsappSales({
            SUM(i.unit_cents * i.qty) AS subtotal,
            CASE WHEN COUNT(i.cost_cents) = COUNT(*) THEN SUM(i.cost_cents * i.qty) END AS purchase
          FROM whatsapp_sales s JOIN whatsapp_sale_items i ON i.sale_id = s.id
-         WHERE s.business_day = ? AND s.status = 'delivered'
+         WHERE s.business_day = ? AND s.status = 'delivered' AND ${matchingCustomer}
          GROUP BY s.id
        )
        SELECT COUNT(*) AS delivered_count, COUNT(*) - COUNT(purchase) AS missing_cost,
@@ -141,7 +156,7 @@ export async function whatsappSales({
          COALESCE(SUM(CASE WHEN collected_at IS NULL THEN subtotal + delivery_charge_cents END),0) AS outstanding_cents
        FROM delivered`,
         )
-        .bind(day)
+        .bind(day, query, query, digits, digits)
         .first());
     return {
       summary,

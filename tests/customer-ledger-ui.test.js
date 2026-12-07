@@ -190,7 +190,14 @@ test("new manual orders can be held with a reason, and history prevents dispatch
     }),
   );
   await act(async () =>
-    root.findByType("form").props.onSubmit({ preventDefault() {} }),
+    root
+      .findAllByType("form")
+      .find((form) =>
+        form
+          .findAllByType("h4")
+          .some((h) => h.children.includes("تعديل الطلب")),
+      )
+      .props.onSubmit({ preventDefault() {} }),
   );
   assert.equal(
     requests.find(
@@ -339,4 +346,61 @@ test("customer ledger reports errors and refresh can recover with an empty resul
   );
   assert.equal(root.findAllByProps({ role: "alert" }).length, 0);
   assert.match(textOf(root), /ما في طلبات بهالحالة/);
+});
+
+test("history search submits server filters, keeps search across pages and dates, and clears it without edits", async (t) => {
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (url, options = {}) => {
+    requests.push({ url, method: options.method || "GET" });
+    return Response.json(
+      url.includes("whatsapp-costs")
+        ? { costs: [] }
+        : { orders: [], more: true },
+    );
+  });
+  let renderer;
+  await act(async () => {
+    renderer = create(
+      React.createElement(Sales, {
+        catalog: { products: [] },
+        refresh: async () => {},
+      }),
+    );
+  });
+  t.after(() => act(() => renderer.unmount()));
+  const root = renderer.root;
+  const button = (text) =>
+    root.findAllByType("button").find((b) => b.children.includes(text));
+  await act(async () => button("الطلبات والتحصيل").props.onClick());
+  const input = () =>
+    root.findByProps({ placeholder: "مثلاً: رنا أو 03 123 456" });
+  await act(async () => input().props.onChange({ target: { value: "Rana" } }));
+  await act(async () =>
+    root.findByType("form").props.onSubmit({ preventDefault() {} }),
+  );
+  const params = () =>
+    new URL(requests.at(-1).url, "https://test").searchParams;
+  assert.equal(params().get("q"), "Rana");
+  assert.equal(params().get("offset"), "0");
+  assert.ok(
+    root
+      .findAllByType("p")
+      .some((p) => p.children.includes("ما في طلبات مطابقة للاسم أو الرقم.")),
+  );
+  await act(async () => button("التالي").props.onClick());
+  assert.equal(params().get("q"), "Rana");
+  assert.equal(params().get("offset"), "30");
+  await act(async () =>
+    root
+      .findByProps({ type: "date" })
+      .props.onChange({ target: { value: "2026-12-07" } }),
+  );
+  assert.equal(params().get("q"), "Rana");
+  assert.equal(params().get("day"), "2026-12-07");
+  assert.equal(params().get("offset"), "0");
+  await act(async () => button("مسح البحث").props.onClick());
+  assert.equal(input().props.value, "");
+  assert.equal(params().has("q"), false);
+  assert.equal(params().get("day"), "2026-12-07");
+  assert.ok(requests.every((r) => r.method === "GET"));
 });
