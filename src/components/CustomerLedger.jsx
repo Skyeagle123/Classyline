@@ -19,7 +19,14 @@ const inactive = (status) =>
   ["cancelled", "returned", "returned_damaged"].includes(status);
 
 export default function CustomerLedger() {
-  const [filter, setFilter] = useState({ status: "", offset: 0 });
+  const [filter, setFilter] = useState({
+    status: "",
+    offset: 0,
+    q: "",
+    day: "",
+    date_basis: "created",
+  });
+  const [searchDraft, setSearchDraft] = useState("");
   const [revision, setRevision] = useState(0);
   const [report, setReport] = useState(null);
   const [error, setError] = useState("");
@@ -32,6 +39,10 @@ export default function CustomerLedger() {
       status: filter.status,
       offset: String(filter.offset),
     });
+    if (filter.q) params.set("q", filter.q);
+    if (filter.day) params.set("day", filter.day);
+    if (filter.date_basis !== "created")
+      params.set("date_basis", filter.date_basis);
     api("/admin/whatsapp-sales?" + params, { signal: controller.signal })
       .then((data) => {
         if (!controller.signal.aborted) setReport(data);
@@ -49,6 +60,39 @@ export default function CustomerLedger() {
         كل سطر طلب، والأحدث بالأول. الزبونة اللي عندها أكتر من طلب بتظهر بكل
         طلباتها، من الواتساب والموقع.
       </p>
+      <form
+        className="flex flex-wrap items-end gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          setFilter({ ...filter, q: searchDraft.trim(), offset: 0 });
+        }}
+      >
+        <label className="block min-w-48 flex-1">
+          ابحث عن زبونة بالاسم أو رقم الهاتف
+          <input
+            className="input"
+            type="search"
+            dir="auto"
+            maxLength={100}
+            value={searchDraft}
+            placeholder="اسم الزبونة أو رقم الهاتف"
+            onChange={(event) => setSearchDraft(event.target.value)}
+          />
+        </label>
+        <button className="btn">بحث</button>
+        {(filter.q || searchDraft) && (
+          <button
+            className="navchip"
+            type="button"
+            onClick={() => {
+              setSearchDraft("");
+              setFilter({ ...filter, q: "", offset: 0 });
+            }}
+          >
+            مسح البحث
+          </button>
+        )}
+      </form>
       <div className="flex flex-wrap items-end gap-3">
         <label className="block">
           حالة الطلب
@@ -56,7 +100,7 @@ export default function CustomerLedger() {
             className="input"
             value={filter.status}
             onChange={(event) =>
-              setFilter({ status: event.target.value, offset: 0 })
+              setFilter({ ...filter, status: event.target.value, offset: 0 })
             }
           >
             <option value="">كل الحالات</option>
@@ -67,6 +111,44 @@ export default function CustomerLedger() {
             ))}
           </select>
         </label>
+        <label className="block">
+          نوع التاريخ
+          <select
+            className="input"
+            value={filter.date_basis}
+            onChange={(event) =>
+              setFilter({
+                ...filter,
+                date_basis: event.target.value,
+                offset: 0,
+              })
+            }
+          >
+            <option value="created">تاريخ تسجيل الطلب</option>
+            <option value="dispatched">تاريخ الطلعة مع الدليفري</option>
+            <option value="delivered">تاريخ التسليم</option>
+          </select>
+        </label>
+        <label className="block">
+          التاريخ
+          <input
+            className="input"
+            type="date"
+            value={filter.day}
+            onChange={(event) =>
+              setFilter({ ...filter, day: event.target.value, offset: 0 })
+            }
+          />
+        </label>
+        {filter.day && (
+          <button
+            className="navchip"
+            type="button"
+            onClick={() => setFilter({ ...filter, day: "", offset: 0 })}
+          >
+            كل التواريخ
+          </button>
+        )}
         <button
           type="button"
           className="navchip"
@@ -75,6 +157,10 @@ export default function CustomerLedger() {
           تحديث الجدول
         </button>
       </div>
+      <p className="text-sm">
+        التواريخ غير المحفوظة بتظهر —. تاريخ التسجيل ما بيعني تاريخ تغيير
+        الحالة. فلتر الطلعة بيستثني التوصيل اللي قيمته صفر.
+      </p>
       <p>
         الربح = بيع البضاعة ناقص كلفتها، بلا دليفري. ربح الطلبات اللي بعد ما
         تسلّمت هو ربح متوقّع.
@@ -86,7 +172,8 @@ export default function CustomerLedger() {
           <div className="card p-4 space-y-1" aria-label="ملخّص الزبونات">
             <p>
               {report.summary.customer_count} زبونة ·{" "}
-              {report.summary.order_count} طلب ضمن الحالة المختارة
+              {report.summary.order_count} طلب ضمن البحث والحالة والتاريخ
+              المختارين
             </p>
             <p>
               ربح الطلبات المسلّمة:{" "}
@@ -104,7 +191,7 @@ export default function CustomerLedger() {
             )}
           </div>
           {!report.orders.length ? (
-            <p>ما في طلبات بهالحالة.</p>
+            <p>ما في طلبات مطابقة للبحث والحالة والتاريخ.</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[760px] text-right">
@@ -115,7 +202,7 @@ export default function CustomerLedger() {
                   <tr>
                     {[
                       "الزبونة",
-                      "التاريخ",
+                      "تواريخ الطلب",
                       "الحالة والتحصيل",
                       "بيع البضاعة",
                       "الكلفة",
@@ -141,7 +228,22 @@ export default function CustomerLedger() {
                         </span>
                       </th>
                       <td className="p-3 border-b">
-                        {date.format(order.created_at * 1000)}
+                        <span className="block">
+                          تسجيل: {date.format(order.created_at * 1000)}
+                        </span>
+                        <span className="block">
+                          طلع مع الدليفري:{" "}
+                          {order.dispatched_at &&
+                          order.delivery_charge_cents > 0
+                            ? date.format(order.dispatched_at * 1000)
+                            : "—"}
+                        </span>
+                        <span className="block">
+                          تم التسليم:{" "}
+                          {order.delivered_at
+                            ? date.format(order.delivered_at * 1000)
+                            : "—"}
+                        </span>
                       </td>
                       <td className="p-3 border-b">
                         <span className="block">

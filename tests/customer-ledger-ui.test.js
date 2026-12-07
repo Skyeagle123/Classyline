@@ -296,7 +296,12 @@ test("dedicated customer tab opens all names without search and shows status, me
   );
   await act(async () =>
     root
-      .findByType("select")
+      .findAllByType("select")
+      .find((select) =>
+        select
+          .findAllByType("option")
+          .some((option) => option.props.value === "on_hold"),
+      )
       .props.onChange({ target: { value: "dispatched" } }),
   );
   assert.ok(requests.at(-1).url.includes("status=dispatched"));
@@ -345,7 +350,7 @@ test("customer ledger reports errors and refresh can recover with an empty resul
       .props.onClick(),
   );
   assert.equal(root.findAllByProps({ role: "alert" }).length, 0);
-  assert.match(textOf(root), /ما في طلبات بهالحالة/);
+  assert.match(textOf(root), /ما في طلبات مطابقة للبحث والحالة والتاريخ/);
 });
 
 test("history search submits server filters, keeps search across pages and dates, and clears it without edits", async (t) => {
@@ -402,5 +407,78 @@ test("history search submits server filters, keeps search across pages and dates
   assert.equal(input().props.value, "");
   assert.equal(params().has("q"), false);
   assert.equal(params().get("day"), "2026-12-07");
+  assert.ok(requests.every((r) => r.method === "GET"));
+});
+
+test("customer tab searches names and keeps search, status and event-date filters across pages", async (t) => {
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (url, options = {}) => {
+    requests.push({ url, method: options.method || "GET" });
+    const report = makeReport();
+    report.more = true;
+    report.orders[0].dispatched_at = Date.parse("2026-12-07T07:00:00Z") / 1000;
+    report.orders[0].delivered_at = Date.parse("2026-12-08T09:00:00Z") / 1000;
+    return Response.json(
+      url.includes("whatsapp-costs") ? { costs: [] } : report,
+    );
+  });
+  let renderer;
+  await act(async () => {
+    renderer = create(
+      React.createElement(Sales, {
+        catalog: { products: [] },
+        refresh: async () => {},
+      }),
+    );
+  });
+  t.after(() => act(() => renderer.unmount()));
+  const root = renderer.root;
+  const button = (label) =>
+    root.findAllByType("button").find((b) => b.children.includes(label));
+  const select = (label) =>
+    root
+      .findAllByType("label")
+      .find((l) => l.children.includes(label))
+      .findByType("select");
+  await act(async () => button("الزبونات").props.onClick());
+  assert.match(textOf(root.findByType("tbody")), /تسجيل:/);
+  assert.match(textOf(root.findByType("tbody")), /طلع مع الدليفري:/);
+  assert.match(textOf(root.findByType("tbody")), /تم التسليم:/);
+  await act(async () =>
+    root
+      .findByProps({ placeholder: "اسم الزبونة أو رقم الهاتف" })
+      .props.onChange({ target: { value: "Rana" } }),
+  );
+  await act(async () =>
+    root.findByType("form").props.onSubmit({ preventDefault() {} }),
+  );
+  await act(async () =>
+    select("حالة الطلب").props.onChange({ target: { value: "dispatched" } }),
+  );
+  await act(async () =>
+    select("نوع التاريخ").props.onChange({ target: { value: "dispatched" } }),
+  );
+  await act(async () =>
+    root
+      .findByProps({ type: "date" })
+      .props.onChange({ target: { value: "2026-12-07" } }),
+  );
+  const params = () =>
+    new URL(requests.at(-1).url, "https://test").searchParams;
+  assert.equal(params().get("q"), "Rana");
+  assert.equal(params().get("status"), "dispatched");
+  assert.equal(params().get("date_basis"), "dispatched");
+  assert.equal(params().get("day"), "2026-12-07");
+  assert.equal(params().get("offset"), "0");
+  await act(async () => button("التالي").props.onClick());
+  assert.equal(params().get("offset"), "50");
+  assert.equal(params().get("q"), "Rana");
+  await act(async () => button("مسح البحث").props.onClick());
+  assert.equal(params().has("q"), false);
+  assert.equal(params().get("offset"), "0");
+  assert.equal(params().get("day"), "2026-12-07");
+  assert.equal(params().get("status"), "dispatched");
+  await act(async () => button("كل التواريخ").props.onClick());
+  assert.equal(params().has("day"), false);
   assert.ok(requests.every((r) => r.method === "GET"));
 });
