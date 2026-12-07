@@ -489,6 +489,8 @@ export default function WhatsAppSales({ catalog, refresh }) {
   const [query, setQuery] = useState("");
   const [stockCategory, setStockCategory] = useState("shop-all");
   const [day, setDay] = useState("");
+  const [orderSearch, setOrderSearch] = useState("");
+  const [orderSearchDraft, setOrderSearchDraft] = useState("");
   const [orderPage, setOrderPage] = useState({ orders: [], more: false });
   const [offset, setOffset] = useState(0);
   const [error, setError] = useState("");
@@ -537,10 +539,16 @@ export default function WhatsAppSales({ catalog, refresh }) {
       Object.fromEntries(data.costs.map((c) => [c.product_id, c.cost_cents])),
     );
   }
-  async function loadOrders(start = offset, selectedDay = day) {
+  async function loadOrders(
+    start = offset,
+    selectedDay = day,
+    selectedSearch = orderSearch,
+  ) {
     const params = new URLSearchParams({ offset: String(start) });
     if (selectedDay) params.set("day", selectedDay);
+    if (selectedSearch.trim()) params.set("q", selectedSearch.trim());
     setOrderPage(await api(endpoint + "?" + params));
+    setOrderSearch(selectedSearch.trim());
     setOffset(start);
   }
   useEffect(() => {
@@ -590,8 +598,9 @@ export default function WhatsAppSales({ catalog, refresh }) {
       setDelivery({ deliveryCharge: "0", deliveryCost: "0" });
       setItems([blankItem()]);
       setDay("");
+      setOrderSearchDraft("");
       setTab("history");
-      await Promise.all([refresh(), loadOrders(0, "")]);
+      await Promise.all([refresh(), loadOrders(0, "", "")]);
     });
   }
 
@@ -1072,6 +1081,47 @@ export default function WhatsAppSales({ catalog, refresh }) {
 
       {tab === "history" && (
         <div className="space-y-3">
+          <form
+            className="flex flex-wrap items-end gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              run(() => loadOrders(0, day, orderSearchDraft));
+            }}
+          >
+            <label className="block min-w-48 flex-1">
+              ابحث باسم الزبون أو رقم الهاتف
+              <input
+                className="input"
+                type="search"
+                dir="auto"
+                maxLength={100}
+                placeholder="مثلاً: رنا أو 03 123 456"
+                value={orderSearchDraft}
+                disabled={busy}
+                onChange={(event) => setOrderSearchDraft(event.target.value)}
+              />
+            </label>
+            <button className="btn" disabled={busy}>
+              بحث
+            </button>
+            {(orderSearch || orderSearchDraft) && (
+              <button
+                type="button"
+                className="navchip"
+                disabled={busy}
+                onClick={() => {
+                  setOrderSearchDraft("");
+                  run(() => loadOrders(0, day, ""));
+                }}
+              >
+                مسح البحث
+              </button>
+            )}
+            <p className="w-full text-sm">
+              البحث ضمن كل الطلبات. إذا اخترت تاريخ، بتظهر النتائج بهالتاريخ
+              فقط.
+            </p>
+          </form>
           <label className="block">
             تاريخ تسجيل الطلب
             <input
@@ -1090,6 +1140,7 @@ export default function WhatsAppSales({ catalog, refresh }) {
             <section className="card p-4 space-y-1">
               <h3 className="text-xl">
                 ملخّص الطلبات المسلّمة المسجّلة بهالتاريخ
+                {orderSearch ? " والمطابقة للبحث" : ""}
               </h3>
               <p>
                 {orderPage.summary.delivered_count} طلب · مبيعات{" "}
@@ -1114,7 +1165,13 @@ export default function WhatsAppSales({ catalog, refresh }) {
               )}
             </section>
           )}
-          {!orderPage.orders.length && <p>ما في طلبات بهالفترة.</p>}
+          {!orderPage.orders.length && (
+            <p>
+              {orderSearch
+                ? "ما في طلبات مطابقة للاسم أو الرقم."
+                : "ما في طلبات بهالفترة."}
+            </p>
+          )}
           {orderPage.orders.map((o) => {
             const total = o.subtotal_cents + o.delivery_charge_cents;
             const profit =
