@@ -514,6 +514,7 @@ export default function WhatsAppSales({ catalog, refresh }) {
   const [holdNote, setHoldNote] = useState("");
   const [deliveryNote, setDeliveryNote] = useState("");
   const products = catalog?.products ?? [];
+  const activeProducts = products.filter((p) => p.active !== 0 && p.active !== false);
   const allVariants = products.flatMap((p) =>
     p.variants.map((v) => ({ ...v, product: p })),
   );
@@ -521,14 +522,14 @@ export default function WhatsAppSales({ catalog, refresh }) {
   const stockCategories = collections
     .map((category) => ({
       ...category,
-      image: products.find((product) => inCollection(product, category.slug))
+      image: activeProducts.find((product) => inCollection(product, category.slug))
         ?.image,
     }))
     .filter(
       ({ image, slug }) =>
         image || slug === stockCategory || slug.startsWith("cotton-underwear"),
     );
-  const visible = products.filter(
+  const visible = activeProducts.filter(
     (product) =>
       inCollection(product, stockCategory) &&
       product.title.toLowerCase().includes(query.trim().toLowerCase()),
@@ -686,7 +687,7 @@ export default function WhatsAppSales({ catalog, refresh }) {
                 <fieldset key={index} className="card p-3 space-y-2">
                   <legend>قطعة {index + 1}</legend>
                   <ProductImagePicker
-                    products={products}
+                    products={activeProducts}
                     selectedId={item.product_id}
                     onPick={(candidate) => {
                       if (candidate.id !== item.product_id) {
