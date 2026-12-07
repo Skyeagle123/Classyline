@@ -41,7 +41,7 @@ async function setup(t) {
           customer_name: name,
           phone: "70000001",
           address: "Test",
-          delivery_charge_cents: 500,
+          delivery_charge_cents: 400,
           delivery_cost_cents: 0,
           items: [{ variant_id: "v", qty: 1, unit_cents: 1800 }],
         })
@@ -53,23 +53,12 @@ async function setup(t) {
     DB.sqlite.prepare("SELECT * FROM whatsapp_sales WHERE id=?").get(id);
   const stock = () =>
     DB.sqlite.prepare("SELECT stock FROM variants WHERE id='v'").get().stock;
-  const patch = (id, method, day) => {
-    const r = row(id);
-    return call("PATCH", {
-      id,
-      action: "delivery_tracking",
-      delivery_method: method,
-      dispatch_day: day,
-      expected_delivery_method: r.delivery_method,
-      expected_dispatched_at: r.dispatched_at,
-    });
-  };
-  return { DB, call, create, row, stock, patch };
+  return { DB, call, create, row, stock };
 }
 
-test("dispatch dates count all courier shipments across pages, exclude self delivery, and isolate unknown history without guessing from zero cost", async (t) => {
+test("courier history follows the delivery charge directly, counts all pages and requires no classifications", async (t) => {
   const { DB, call, create, row, stock } = await setup(t);
-  for (let i = 0; i < 18; i++) {
+  for (let i = 0; i < 35; i++) {
     await create("courier-" + i, i === 0 ? "TargetAlpha" : "Courier " + i);
     assert.equal(
       (
@@ -82,7 +71,6 @@ test("dispatch dates count all courier shipments across pages, exclude self deli
       200,
     );
   }
-  assert.equal(row("courier-0").delivery_method, "courier");
   assert.equal(beirutDay(row("courier-0").dispatched_at), "2026-12-08");
   await call("PATCH", {
     id: "courier-1",
@@ -99,114 +87,89 @@ test("dispatch dates count all courier shipments across pages, exclude self deli
     from: "delivered",
     status: "collected",
   });
-  await create("self");
-  assert.equal(
-    (await call("PATCH", { id: "self", action: "self_deliver" })).status,
-    200,
+  // Old classifications are ignored: the owner's charge rule is authoritative.
+  DB.sqlite.exec(
+    "UPDATE whatsapp_sales SET delivery_method='self' WHERE id='courier-0'",
   );
-  assert.equal(row("self").delivery_method, "self");
-  assert.equal(row("self").status, "delivered");
-  assert.equal(row("self").dispatched_at, null);
-  const beforeRepeat = stock();
-  assert.equal(
-    (await call("PATCH", { id: "self", action: "self_deliver" })).status,
-    409,
-  );
-  assert.equal(stock(), beforeRepeat);
-  for (let i = 0; i < 20; i++) {
-    await create("legacy-" + i);
+  for (let i = 0; i < 3; i++) {
+    await create("zero-" + i);
     DB.sqlite
       .prepare(
-        "UPDATE whatsapp_sales SET status='dispatched',dispatched_at=? WHERE id=?",
+        "UPDATE whatsapp_sales SET delivery_charge_cents=0,delivery_cost_cents=400,delivery_method='courier' WHERE id=?",
       )
-      .run(Math.floor(Date.now() / 1000), "legacy-" + i);
+      .run("zero-" + i);
+    await call("PATCH", {
+      id: "zero-" + i,
+      from: "confirmed",
+      status: "dispatched",
+    });
+    await call("PATCH", {
+      id: "zero-" + i,
+      from: "dispatched",
+      status: "delivered",
+    });
   }
   DB.sqlite.exec("UPDATE whatsapp_sales SET business_day='2026-12-06'");
+  const before = JSON.stringify(
+      DB.sqlite.prepare("SELECT * FROM whatsapp_sales ORDER BY id").all(),
+    ),
+    remaining = stock();
   const params = { date_basis: "dispatched", day: "2026-12-08" };
   const first = await (await call("GET", undefined, params)).json();
   assert.equal(first.orders.length, 30);
   assert.equal(first.more, true);
-  assert.equal(first.tracking_summary.courier_count, 18);
-  assert.equal(first.tracking_summary.unknown_count, 20);
-  assert.equal(first.tracking_summary.courier_total_cents, 41400);
-  assert.equal(first.tracking_summary.outstanding_cents, 36800);
-  assert.ok(first.orders.every((o) => o.id !== "self"));
+  assert.equal(first.tracking_summary.courier_count, 35);
+  assert.equal(first.tracking_summary.courier_total_cents, 77000);
+  assert.equal(first.tracking_summary.outstanding_cents, 72600);
+  assert.ok(first.orders.every((o) => o.delivery_charge_cents > 0));
   const second = await (
     await call("GET", undefined, { ...params, offset: "30" })
   ).json();
-  assert.equal(second.orders.length, 8);
-  const search = await (
+  assert.equal(second.orders.length, 5);
+  assert.equal(second.more, false);
+  const one = await (
     await call("GET", undefined, { ...params, q: "TargetAlpha" })
   ).json();
-  assert.equal(search.orders.length, 1);
-  assert.equal(search.tracking_summary.courier_count, 1);
-  assert.equal(search.tracking_summary.courier_total_cents, 2300);
-  const company = await (
-    await call("GET", undefined, { ...params, delivery_method: "courier" })
-  ).json();
-  assert.equal(company.orders.length, 18);
+  assert.equal(one.orders.length, 1);
+  assert.equal(one.tracking_summary.courier_count, 1);
+  assert.equal(one.tracking_summary.courier_total_cents, 2200);
   assert.equal(
     (await (await call("GET", undefined, { day: "2026-12-08" })).json()).orders
       .length,
     0,
   );
   assert.equal(
-    (await (await call("GET", undefined, { delivery_method: "self" })).json())
-      .orders[0].id,
-    "self",
-  );
-  for (const bad of [
-    { date_basis: "nope" },
-    { delivery_method: "nope" },
-    { date_basis: "dispatched", day: "2026-02-30" },
-  ])
-    assert.equal((await call("GET", undefined, bad)).status, 400);
-});
-
-test("historical delivery method and dispatch date can be corrected after collection without changing stock, totals, creation date or settlement", async (t) => {
-  const { call, create, row, stock, patch } = await setup(t);
-  await create("old");
-  await call("PATCH", { id: "old", from: "confirmed", status: "dispatched" });
-  await call("PATCH", { id: "old", from: "dispatched", status: "delivered" });
-  await call("PATCH", { id: "old", from: "delivered", status: "collected" });
-  const before = { ...row("old") },
-    remaining = stock();
-  assert.equal((await patch("old", "courier", "2026-12-06")).status, 200);
-  assert.equal(beirutDay(row("old").dispatched_at), "2026-12-06");
-  assert.equal((await patch("old", "self")).status, 200);
-  const after = { ...row("old") };
-  delete before.delivery_method;
-  delete before.dispatched_at;
-  delete after.delivery_method;
-  delete after.dispatched_at;
-  assert.deepEqual(after, before);
-  assert.equal(stock(), remaining);
-  assert.equal(
     (
       await (
         await call("GET", undefined, {
           date_basis: "dispatched",
-          day: "2026-12-06",
+          day: "2026-12-07",
         })
       ).json()
-    ).orders.length,
+    ).tracking_summary.courier_count,
     0,
   );
-  for (const day of ["2026-02-30", "2026-12-09", "bad"])
-    assert.equal((await patch("old", "courier", day)).status, 400);
   assert.equal(
-    (
-      await call("PATCH", {
-        id: "old",
-        action: "delivery_tracking",
-        delivery_method: "courier",
-        dispatch_day: "2026-12-06",
-        expected_delivery_method: "unknown",
-        expected_dispatched_at: null,
-      })
-    ).status,
-    409,
+    (await (await call("GET", undefined, { q: "zero-0" })).json()).orders
+      .length,
+    1,
   );
+  for (const bad of [
+    { date_basis: "nope" },
+    { date_basis: "dispatched", day: "2026-02-30" },
+  ])
+    assert.equal((await call("GET", undefined, bad)).status, 400);
+  assert.equal(
+    JSON.stringify(
+      DB.sqlite.prepare("SELECT * FROM whatsapp_sales ORDER BY id").all(),
+    ),
+    before,
+  );
+  assert.equal(stock(), remaining);
+});
+
+test("the existing dispatch button saves the current date automatically and still blocks held or repeated dispatches", async (t) => {
+  const { call, create, row, stock } = await setup(t);
   await create("held");
   await call("PATCH", {
     id: "held",
@@ -215,10 +178,6 @@ test("historical delivery method and dispatch date can be corrected after collec
     expected_on_hold: false,
     hold_note: "Waiting",
   });
-  assert.equal(
-    (await call("PATCH", { id: "held", action: "self_deliver" })).status,
-    409,
-  );
   assert.equal(
     (
       await call("PATCH", {
@@ -229,7 +188,37 @@ test("historical delivery method and dispatch date can be corrected after collec
     ).status,
     409,
   );
-  assert.equal(row("held").status, "confirmed");
+  assert.equal(row("held").dispatched_at, null);
+  await call("PATCH", {
+    id: "held",
+    action: "hold",
+    on_hold: false,
+    expected_on_hold: true,
+  });
+  const before = stock();
+  assert.equal(
+    (
+      await call("PATCH", {
+        id: "held",
+        from: "confirmed",
+        status: "dispatched",
+      })
+    ).status,
+    200,
+  );
+  assert.equal(row("held").dispatched_at, Math.floor(Date.now() / 1000));
+  assert.equal(stock(), before);
+  assert.equal(
+    (
+      await call("PATCH", {
+        id: "held",
+        from: "confirmed",
+        status: "dispatched",
+      })
+    ).status,
+    409,
+  );
+  assert.equal(stock(), before);
 });
 
 test("Beirut dispatch date boundaries cover winter, summer and DST days without assuming 24 hours", () => {

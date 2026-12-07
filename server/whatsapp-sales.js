@@ -1,4 +1,4 @@
-import { beirutDay, dispatchBounds } from "./delivery-dates.js";
+import { dispatchBounds } from "./delivery-dates.js";
 import { digest } from "./security.js";
 import { normalizePhone } from "./checkout.js";
 import { customerLedger } from "./customer-ledger.js";
@@ -126,25 +126,21 @@ export async function whatsappSales({
     const matchingCustomer = `(? = '' OR instr(lower(s.customer_name), lower(?)) > 0
       OR (? <> '' AND instr(s.phone, ?) > 0))`;
     const dateBasis = url.searchParams.get("date_basis") || "created";
-    const method = url.searchParams.get("delivery_method") || "";
-    if (
-      !["created", "dispatched"].includes(dateBasis) ||
-      !["", "unknown", "courier", "self"].includes(method)
-    )
-      fail(400, "اختار طريقة التسليم والتاريخ");
+    if (!["created", "dispatched"].includes(dateBasis))
+      fail(400, "اختار نوع التاريخ");
     const bounds =
       dateBasis === "dispatched" && day
         ? dispatchBounds(day, fail)
         : [null, null];
+    // Owner's rule: customer delivery charge 0 = own delivery; a positive
+    // charge (normally $4) = courier. No separate classification is required.
     const dateFilter =
       dateBasis === "dispatched"
-        ? `s.delivery_method != 'self' AND s.dispatched_at IS NOT NULL AND (? IS NULL OR (s.dispatched_at >= ? AND s.dispatched_at < ?))`
+        ? `s.delivery_charge_cents > 0 AND s.dispatched_at IS NOT NULL AND (? IS NULL OR (s.dispatched_at >= ? AND s.dispatched_at < ?))`
         : `(? IS NULL OR s.business_day = ?)`;
-    const filters = `${dateFilter} AND (? = '' OR s.delivery_method = ?) AND ${matchingCustomer}`;
+    const filters = `${dateFilter} AND ${matchingCustomer}`;
     const filterParams = [
       ...(dateBasis === "dispatched" ? [day, ...bounds] : [day, day]),
-      method,
-      method,
       query,
       query,
       digits,
@@ -153,7 +149,7 @@ export async function whatsappSales({
     const rows = await db
       .prepare(
         `SELECT s.id, customer_name, phone, address, city, status, created_at, dispatched_at,
-        delivered_at, collected_at, delivery_charge_cents, delivery_cost_cents, on_hold, hold_note, delivery_note, delivery_method,
+        delivered_at, collected_at, delivery_charge_cents, delivery_cost_cents, on_hold, hold_note, delivery_note,
         SUM(i.unit_cents * i.qty) AS subtotal_cents,
         CASE WHEN COUNT(i.cost_cents) = COUNT(*) THEN SUM(i.cost_cents * i.qty) END AS purchase_cents,
         json_group_array(json_object('variant_id', i.variant_id, 'title', i.title, 'size', i.size, 'color', i.color,
@@ -190,15 +186,13 @@ export async function whatsappSales({
             .prepare(
               `
       WITH shipments AS (
-        SELECT s.id, s.status, s.delivery_method, s.collected_at, s.delivery_charge_cents,
+        SELECT s.id, s.status, s.collected_at, s.delivery_charge_cents,
           SUM(i.unit_cents * i.qty) AS subtotal
         FROM whatsapp_sales s JOIN whatsapp_sale_items i ON i.sale_id=s.id
         WHERE ${filters} GROUP BY s.id
-      ) SELECT COUNT(*) AS matching_count,
-        COALESCE(SUM(delivery_method='courier'),0) AS courier_count,
-        COALESCE(SUM(delivery_method='unknown'),0) AS unknown_count,
-        COALESCE(SUM(CASE WHEN delivery_method='courier' THEN subtotal+delivery_charge_cents ELSE 0 END),0) AS courier_total_cents,
-        COALESCE(SUM(CASE WHEN delivery_method='courier' AND collected_at IS NULL AND status IN ('dispatched','delivered')
+      ) SELECT COUNT(*) AS courier_count,
+        COALESCE(SUM(subtotal+delivery_charge_cents),0) AS courier_total_cents,
+        COALESCE(SUM(CASE WHEN collected_at IS NULL AND status IN ('dispatched','delivered')
           THEN subtotal+delivery_charge_cents ELSE 0 END),0) AS outstanding_cents
       FROM shipments`,
             )
@@ -306,67 +300,6 @@ export async function whatsappSales({
 
   const id = text(input.id, 80);
   if (method === "PATCH") {
-    if (input.action === "self_deliver") {
-      const result = await db
-        .prepare(
-          `UPDATE whatsapp_sales SET status='delivered', delivery_method='self', delivered_at=?
-        WHERE id=? AND status='confirmed' AND collected_at IS NULL AND on_hold=0`,
-        )
-        .bind(now, id)
-        .run();
-      if (!result.meta.changes)
-        fail(409, "الطلب تغيّر أو معلّق. حدّث الصفحة قبل التسليم");
-      await db
-        .prepare("INSERT INTO audit VALUES (?,?,?,?)")
-        .bind(crypto.randomUUID(), "whatsapp_sale.self_deliver", id, now)
-        .run();
-      return { ok: true };
-    }
-    if (input.action === "delivery_tracking") {
-      const current = await db
-        .prepare(
-          "SELECT status, delivery_method, dispatched_at FROM whatsapp_sales WHERE id=?",
-        )
-        .bind(id)
-        .first();
-      if (!current) fail(404, "Order not found");
-      if (["confirmed", "cancelled"].includes(current.status))
-        fail(409, "تعديل طريقة التسليم متاح بعد خروج الطلب أو تسليمه");
-      if (
-        !["unknown", "courier", "self"].includes(input.delivery_method) ||
-        input.expected_delivery_method !== current.delivery_method ||
-        input.expected_dispatched_at !== current.dispatched_at
-      )
-        fail(409, "طريقة التسليم تغيّرت. حدّث الصفحة وحاول مجدداً");
-      let dispatched = current.dispatched_at;
-      if (input.delivery_method === "courier") {
-        const [start] = dispatchBounds(input.dispatch_day, fail);
-        if (input.dispatch_day > beirutDay(now))
-          fail(400, "تاريخ الطلعة ما بيكون بالمستقبل");
-        if (dispatched === null || beirutDay(dispatched) !== input.dispatch_day)
-          dispatched = start + 43200;
-      }
-      const result = await db
-        .prepare(
-          `UPDATE whatsapp_sales SET delivery_method=?, dispatched_at=?
-        WHERE id=? AND delivery_method=? AND dispatched_at IS ? AND status NOT IN ('confirmed','cancelled')`,
-        )
-        .bind(
-          input.delivery_method,
-          dispatched,
-          id,
-          current.delivery_method,
-          current.dispatched_at,
-        )
-        .run();
-      if (!result.meta.changes) fail(409, "الطلب تغيّر. حدّث الصفحة");
-      await db
-        .prepare("INSERT INTO audit VALUES (?,?,?,?)")
-        .bind(crypto.randomUUID(), "whatsapp_sale.delivery_tracking", id, now)
-        .run();
-      return { ok: true };
-    }
-
     if (input.action === "hold") {
       if (
         typeof input.on_hold !== "boolean" ||
@@ -502,7 +435,6 @@ export async function whatsappSales({
       .prepare(
         `UPDATE whatsapp_sales SET status = CASE WHEN ? = 'collected' THEN status ELSE ? END,
         dispatched_at = CASE WHEN ? = 'dispatched' THEN ? ELSE dispatched_at END,
-        delivery_method = CASE WHEN ? = 'dispatched' THEN 'courier' ELSE delivery_method END,
         delivered_at = CASE WHEN ? = 'delivered' THEN ? ELSE delivered_at END,
         collected_at = CASE WHEN ? = 'collected' THEN ? ELSE collected_at END
        WHERE id = ? AND status = ? AND collected_at IS NULL
@@ -513,7 +445,6 @@ export async function whatsappSales({
         status,
         status,
         now,
-        status,
         status,
         now,
         status,

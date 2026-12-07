@@ -1,12 +1,9 @@
+import { deliveryDay } from "../delivery-day.js";
 import {
   collections,
   cottonUnderwear,
   inCollection,
 } from "../../shared/categories.js";
-import DeliveryTracking, {
-  DeliveryBadge,
-  deliveryDay,
-} from "./DeliveryTracking.jsx";
 import ProductSalesReport from "./ProductSalesReport.jsx";
 import MikExpressOrder from "./MikExpressOrder.jsx";
 import CustomerLookup from "./CustomerLookup.jsx";
@@ -496,7 +493,6 @@ export default function WhatsAppSales({ catalog, refresh }) {
   const [orderSearch, setOrderSearch] = useState("");
   const [orderSearchDraft, setOrderSearchDraft] = useState("");
   const [dateBasis, setDateBasis] = useState("created");
-  const [deliveryFilter, setDeliveryFilter] = useState("");
   const [orderPage, setOrderPage] = useState({ orders: [], more: false });
   const [offset, setOffset] = useState(0);
   const [error, setError] = useState("");
@@ -550,17 +546,14 @@ export default function WhatsAppSales({ catalog, refresh }) {
     selectedDay = day,
     selectedSearch = orderSearch,
     selectedBasis = dateBasis,
-    selectedMethod = deliveryFilter,
   ) {
     const params = new URLSearchParams({ offset: String(start) });
     if (selectedDay) params.set("day", selectedDay);
     if (selectedSearch.trim()) params.set("q", selectedSearch.trim());
     if (selectedBasis !== "created") params.set("date_basis", selectedBasis);
-    if (selectedMethod) params.set("delivery_method", selectedMethod);
     setOrderPage(await api(endpoint + "?" + params));
     setOrderSearch(selectedSearch.trim());
     setDateBasis(selectedBasis);
-    setDeliveryFilter(selectedMethod);
     setOffset(start);
   }
   useEffect(() => {
@@ -612,7 +605,7 @@ export default function WhatsAppSales({ catalog, refresh }) {
       setDay("");
       setOrderSearchDraft("");
       setTab("history");
-      await Promise.all([refresh(), loadOrders(0, "", "", "created", "")]);
+      await Promise.all([refresh(), loadOrders(0, "", "", "created")]);
     });
   }
 
@@ -1141,59 +1134,25 @@ export default function WhatsAppSales({ catalog, refresh }) {
             onClick={() => {
               const today = deliveryDay();
               setDay(today);
-              run(() => loadOrders(0, today, orderSearch, "dispatched", ""));
+              run(() => loadOrders(0, today, orderSearch, "dispatched"));
             }}
           >
             طلعات الدليفري اليوم
           </button>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="block">
-              اختار نوع التاريخ
-              <select
-                className="input"
-                value={dateBasis}
-                disabled={busy}
-                onChange={(event) =>
-                  run(() =>
-                    loadOrders(
-                      0,
-                      day,
-                      orderSearch,
-                      event.target.value,
-                      deliveryFilter,
-                    ),
-                  )
-                }
-              >
-                <option value="created">تاريخ تسجيل الطلب</option>
-                <option value="dispatched">تاريخ الطلعة مع الدليفري</option>
-              </select>
-            </label>
-            <label className="block">
-              طريقة التسليم بالنتائج
-              <select
-                className="input"
-                value={deliveryFilter}
-                disabled={busy}
-                onChange={(event) =>
-                  run(() =>
-                    loadOrders(
-                      0,
-                      day,
-                      orderSearch,
-                      dateBasis,
-                      event.target.value,
-                    ),
-                  )
-                }
-              >
-                <option value="">الكل</option>
-                <option value="courier">شركة الدليفري</option>
-                <option value="self">نحنا وصّلناها</option>
-                <option value="unknown">غير محدّدة — بحاجة لمراجعة</option>
-              </select>
-            </label>
-          </div>
+          <label className="block">
+            اختار نوع التاريخ
+            <select
+              className="input"
+              value={dateBasis}
+              disabled={busy}
+              onChange={(event) =>
+                run(() => loadOrders(0, day, orderSearch, event.target.value))
+              }
+            >
+              <option value="created">تاريخ تسجيل الطلب</option>
+              <option value="dispatched">تاريخ الطلعة مع الدليفري</option>
+            </select>
+          </label>
           <label className="block">
             {dateBasis === "dispatched"
               ? "تاريخ الطلعة مع الدليفري"
@@ -1213,7 +1172,7 @@ export default function WhatsAppSales({ catalog, refresh }) {
           {dateBasis === "dispatched" && orderPage.tracking_summary && (
             <section className="card p-4 space-y-2">
               <h3 className="text-xl">
-                طلبات شركة الدليفري {day ? `بتاريخ ${day}` : "بكل التواريخ"}
+                طلبات الدليفري {day ? `بتاريخ ${day}` : "بكل التواريخ"}
               </h3>
               <p>عدد الطلبات: {orderPage.tracking_summary.courier_count}</p>
               <p>
@@ -1221,19 +1180,12 @@ export default function WhatsAppSales({ catalog, refresh }) {
                 {money(orderPage.tracking_summary.courier_total_cents)}
               </p>
               <p>
-                بعده للتحصيل من الطلبات الفعّالة:{" "}
+                بعده للتحصيل:{" "}
                 {money(orderPage.tracking_summary.outstanding_cents)}
               </p>
-              {orderPage.tracking_summary.unknown_count > 0 && (
-                <p role="status">
-                  في {orderPage.tracking_summary.unknown_count} طلب قديم
-                  بهالفترة طريقة تسليمه غير محدّدة، مش محسوبين ضمن عدد ومبالغ
-                  شركة الدليفري. حدّد الطريقة من تفاصيل كل طلب.
-                </p>
-              )}
               <p className="text-sm">
-                العدد والمجموع لكل النتائج المطابقة، مش بس الصفحة الحالية.
-                الطلبات اللي نحنا وصّلناها مستثناة.
+                حسب توصيل على الزبونة: صفر مستثنى، والمبلغ المدفوع محسوب مع
+                الدليفري. العدد لكل النتائج، مش بس الصفحة الحالية.
               </p>
             </section>
           )}
@@ -1299,8 +1251,8 @@ export default function WhatsAppSales({ catalog, refresh }) {
                     <p>
                       تسجّل {dateFormat.format(o.created_at * 1000)}
                       {o.dispatched_at &&
-                        o.delivery_method !== "self" &&
-                        ` · طلع بتاريخ ${deliveryDay(o.dispatched_at)}`}
+                        o.delivery_charge_cents > 0 &&
+                        ` · طلع مع الدليفري بتاريخ ${deliveryDay(o.dispatched_at)}`}
                     </p>
                   </div>
                   <div className="flex flex-wrap justify-end gap-2">
@@ -1331,20 +1283,6 @@ export default function WhatsAppSales({ catalog, refresh }) {
                     })}
                   </div>
                 </div>
-                <DeliveryBadge order={o} />
-                {!["confirmed", "cancelled"].includes(o.status) && (
-                  <DeliveryTracking
-                    key={`${o.id}:${o.delivery_method}:${o.dispatched_at}`}
-                    order={o}
-                    busy={busy}
-                    onSave={(changes) =>
-                      run(async () => {
-                        await api(endpoint, json("PATCH", changes));
-                        await loadOrders();
-                      })
-                    }
-                  />
-                )}
                 <ul>
                   {o.items.map((item, i) => (
                     <li key={i}>
@@ -1423,24 +1361,6 @@ export default function WhatsAppSales({ catalog, refresh }) {
                     </button>
                   ))}
                 <div className="flex flex-wrap gap-2">
-                  {o.status === "confirmed" && !o.collected_at && (
-                    <button
-                      type="button"
-                      className="navchip"
-                      disabled={busy || Boolean(o.on_hold)}
-                      onClick={() =>
-                        run(async () => {
-                          await api(
-                            endpoint,
-                            json("PATCH", { id: o.id, action: "self_deliver" }),
-                          );
-                          await Promise.all([refresh(), loadOrders()]);
-                        })
-                      }
-                    >
-                      سلّمناها نحنا — تم التسليم
-                    </button>
-                  )}
                   {!o.collected_at &&
                     actions[o.status]?.map(([status, label]) => (
                       <button
