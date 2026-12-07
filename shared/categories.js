@@ -17,6 +17,7 @@ export const clothing = [
   ["knitwear", "Knitwear"],
   ["cardigans", "Cardigans"],
   ["jackets", "Jackets"],
+  ["teddy-jackets", "Teddy Jackets"],
   ["coats", "Coats"],
 ].map(([slug, label]) => ({ slug, label }));
 export const accessories = [
