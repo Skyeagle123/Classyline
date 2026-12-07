@@ -135,3 +135,149 @@ test("ledger filters all rows and totals by status, validates input, and paginat
   ])
     assert.equal((await call(query)).status, 400);
 });
+
+test("ledger customer search covers all pages and combines status and Beirut registration/departure/delivery dates without inventing website timestamps", async () => {
+  const { DB, add, call } = await fixture();
+  const created = Date.parse("2026-12-06T10:00:00Z") / 1000,
+    dispatched = Date.parse("2026-12-07T07:00:00Z") / 1000,
+    delivered = Date.parse("2026-12-08T09:00:00Z") / 1000;
+  for (let i = 0; i < 55; i++) {
+    add("matching-" + i, "dispatched", 1000, 600, "+9613123456", created + i);
+    DB.sqlite
+      .prepare(
+        "UPDATE whatsapp_sales SET customer_name=?,dispatched_at=? WHERE id=?",
+      )
+      .run("Rana Example", dispatched, "matching-" + i);
+  }
+  DB.sqlite
+    .prepare(
+      "UPDATE whatsapp_sales SET created_at=?,dispatched_at=?,delivered_at=? WHERE id=?",
+    )
+    .run(created, dispatched, delivered, "a");
+  DB.sqlite
+    .prepare(
+      "UPDATE whatsapp_sales SET status='delivered',created_at=?,dispatched_at=?,delivered_at=?,delivery_charge_cents=0 WHERE id='b'",
+    )
+    .run(created, dispatched, delivered);
+  add("held-date", "confirmed", 1000, 600, "+96170000001", created);
+  DB.sqlite.exec(
+    "UPDATE whatsapp_sales SET on_hold=1,hold_note='Waiting' WHERE id='held-date'",
+  );
+  const snapshot = () =>
+    JSON.stringify([
+      DB.sqlite.prepare("SELECT * FROM whatsapp_sales ORDER BY id").all(),
+      DB.sqlite.prepare("SELECT * FROM variants").all(),
+    ]);
+  const before = snapshot();
+  const query = (p) => "&" + new URLSearchParams(p);
+  const first = await (
+    await call(
+      query({
+        q: "rana",
+        status: "dispatched",
+        date_basis: "dispatched",
+        day: "2026-12-07",
+      }),
+    )
+  ).json();
+  assert.equal(first.orders.length, 50);
+  assert.equal(first.more, true);
+  assert.equal(first.summary.order_count, 55);
+  assert.equal(first.summary.expected_profit_cents, 22000);
+  const second = await (
+    await call(
+      query({
+        q: "rana",
+        status: "dispatched",
+        date_basis: "dispatched",
+        day: "2026-12-07",
+        offset: "50",
+      }),
+    )
+  ).json();
+  assert.equal(second.orders.length, 5);
+  assert.equal(second.more, false);
+  assert.equal(
+    new Set([...first.orders, ...second.orders].map((o) => o.id)).size,
+    55,
+  );
+  for (const q of ["03 123 456", "+961 3 123 456", "٠٣ ١٢٣ ٤٥٦"])
+    assert.equal(
+      (await (await call(query({ q }))).json()).summary.order_count,
+      55,
+    );
+  assert.equal(
+    (
+      await (
+        await call(
+          query({ q: "Rana", date_basis: "created", day: "2026-12-06" }),
+        )
+      ).json()
+    ).summary.order_count,
+    55,
+  );
+  assert.equal(
+    (
+      await (
+        await call(
+          query({ q: "Rana", date_basis: "created", day: "2026-12-07" }),
+        )
+      ).json()
+    ).summary.order_count,
+    0,
+  );
+  const arrival = await (
+    await call(
+      query({
+        status: "delivered",
+        date_basis: "delivered",
+        day: "2026-12-08",
+      }),
+    )
+  ).json();
+  assert.equal(arrival.orders.length, 2);
+  assert.equal(arrival.summary.delivered_profit_cents, 2500);
+  const shipped = await (
+    await call(
+      query({
+        status: "delivered",
+        date_basis: "dispatched",
+        day: "2026-12-07",
+      }),
+    )
+  ).json();
+  assert.deepEqual(
+    shipped.orders.map((o) => o.id),
+    ["a"],
+  );
+  assert.equal(shipped.orders[0].dispatched_at, dispatched);
+  assert.equal(shipped.orders[0].delivered_at, delivered);
+  assert.equal(
+    (
+      await (
+        await call(
+          query({
+            status: "on_hold",
+            date_basis: "created",
+            day: "2026-12-06",
+          }),
+        )
+      ).json()
+    ).orders[0].id,
+    "held-date",
+  );
+  const web = await (await call(query({ q: "Website Customer" }))).json();
+  assert.equal(web.orders.length, 1);
+  assert.equal(web.orders[0].dispatched_at, null);
+  assert.equal(web.orders[0].delivered_at, null);
+  for (const q of ["%", "' OR 1=1 --"])
+    assert.equal((await (await call(query({ q }))).json()).orders.length, 0);
+  for (const invalid of [
+    { q: "x".repeat(101) },
+    { q: "bad\u0000name" },
+    { date_basis: "constructor" },
+    { day: "2026-02-30" },
+  ])
+    assert.equal((await call(query(invalid))).status, 400);
+  assert.equal(snapshot(), before);
+});
