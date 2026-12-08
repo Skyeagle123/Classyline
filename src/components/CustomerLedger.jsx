@@ -1,3 +1,4 @@
+import { isOwnDelivery, deliveryStatusLabel } from "../order-delivery.js";
 import React, { useEffect, useState } from "react";
 import { api, money } from "../api.js";
 
@@ -5,7 +6,7 @@ const statuses = {
   pending: "بانتظار تأكيد طلب الموقع",
   on_hold: "On hold — معلّق",
   confirmed: "مؤكّد — بانتظار الإرسال",
-  dispatched: "مع الدليفري",
+  dispatched: "بانتظار التسليم / مع الدليفري",
   delivered: "تم التسليم",
   cancelled: "ملغى",
   returned: "مرتجع",
@@ -248,13 +249,14 @@ export default function CustomerLedger() {
                         <span className="block">
                           تسجيل: {date.format(order.created_at * 1000)}
                         </span>
-                        <span className="block">
-                          طلع مع الدليفري:{" "}
-                          {order.dispatched_at &&
-                          order.delivery_charge_cents > 0
-                            ? date.format(order.dispatched_at * 1000)
-                            : "—"}
-                        </span>
+                        {!isOwnDelivery(order) && (
+                          <span className="block">
+                            طلع مع الدليفري:{" "}
+                            {order.dispatched_at
+                              ? date.format(order.dispatched_at * 1000)
+                              : "—"}
+                          </span>
+                        )}
                         <span className="block">
                           تم التسليم:{" "}
                           {order.delivered_at
@@ -264,8 +266,16 @@ export default function CustomerLedger() {
                       </td>
                       <td className="p-3 border-b">
                         <span className="block">
-                          {statuses[order.status] || order.status}
+                          {deliveryStatusLabel(
+                            order,
+                            statuses[order.status] || order.status,
+                          )}
                         </span>
+                        {isOwnDelivery(order) && (
+                          <span className="block text-sm">
+                            تسليم بإيدي — بدون شركة توصيل
+                          </span>
+                        )}
                         {order.status === "on_hold" && order.hold_note && (
                           <span className="block">{order.hold_note}</span>
                         )}
@@ -333,7 +343,9 @@ export default function CustomerLedger() {
                             <bdi>{money(order.delivery_charge_cents)}</bdi>
                           </p>
                           <p>
-                            قيمة الطلب مع الدليفري:{" "}
+                            {isOwnDelivery(order)
+                              ? "قيمة الطلب:"
+                              : "قيمة الطلب مع الدليفري:"}{" "}
                             <bdi>
                               {money(
                                 order.sales_cents + order.delivery_charge_cents,

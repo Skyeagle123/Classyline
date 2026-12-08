@@ -162,7 +162,7 @@ test("new manual orders can be held with a reason, and history prevents dispatch
   const dispatch = () =>
     root
       .findAllByType("button")
-      .find((button) => button.children.includes("طلع مع الديليفري"));
+      .find((button) => button.children.includes("جهّز للتسليم بإيدي"));
   assert.equal(dispatch().props.disabled, true);
   await act(async () =>
     root
