@@ -1,3 +1,8 @@
+import {
+  isOwnDelivery,
+  deliveryStatusLabel,
+  deliveryActionLabel,
+} from "../order-delivery.js";
 import { deliveryDay } from "../delivery-day.js";
 import {
   collections,
@@ -1288,12 +1293,15 @@ export default function WhatsAppSales({ catalog, refresh }) {
                       {o.customer_name} ·{" "}
                       {o.status === "confirmed" && o.on_hold
                         ? "On hold — معلّق"
-                        : statusLabel[o.status]}
+                        : deliveryStatusLabel(o, statusLabel[o.status])}
                     </h3>
                     <p>
                       <bdi>{o.phone}</bdi> ·{" "}
                       {[o.city, o.address].filter(Boolean).join(" · ")}
                     </p>
+                    {isOwnDelivery(o) && (
+                      <p className="text-sm">تسليم بإيدي — بدون شركة توصيل</p>
+                    )}
                     <p>
                       تسجّل {dateFormat.format(o.created_at * 1000)}
                       {o.dispatched_at &&
@@ -1430,7 +1438,7 @@ export default function WhatsAppSales({ catalog, refresh }) {
                           })
                         }
                       >
-                        {label}
+                        {deliveryActionLabel(o, status, label)}
                       </button>
                     ))}
                 </div>

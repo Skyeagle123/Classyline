@@ -90,3 +90,118 @@ test("history shows a simple departure-date filter and today shortcut without de
   assert.equal(params.has("delivery_method"), false);
   assert.ok(requests.every((r) => r.method === "GET"));
 });
+
+test("zero-charge orders show personal delivery in both tabs and are completed only on explicit confirmation", async (t) => {
+  const requests = [];
+  const orders = [
+    { id: "own-confirmed", status: "confirmed", delivery_charge_cents: 0 },
+    { id: "own-pending", status: "dispatched", delivery_charge_cents: 0 },
+    { id: "own-delivered", status: "delivered", delivery_charge_cents: 0 },
+    { id: "courier", status: "dispatched", delivery_charge_cents: 400 },
+    { id: "cancelled", status: "cancelled", delivery_charge_cents: 0 },
+  ].map((o) => ({
+    ...o,
+    customer_name: o.id,
+    phone: "+96170000001",
+    address: "Test",
+    city: "Test",
+    source: "whatsapp",
+    created_at: 1796760000,
+    dispatched_at: 1796760000,
+    delivered_at: o.status === "delivered" ? 1796760100 : null,
+    collected_at: null,
+    on_hold: 0,
+    delivery_cost_cents: 0,
+    subtotal_cents: 2500,
+    sales_cents: 2500,
+    purchase_cents: 1600,
+    profit_cents: 900,
+    items: [],
+  }));
+  t.mock.method(globalThis, "fetch", async (url, options = {}) => {
+    const data = options.body ? JSON.parse(options.body) : null;
+    requests.push({ url, method: options.method || "GET", data });
+    if (options.method === "PATCH") {
+      const order = orders.find((o) => o.id === data.id);
+      assert.equal(order.status, data.from);
+      order.status = data.status;
+      return Response.json({ ok: true });
+    }
+    return Response.json(
+      url.includes("whatsapp-costs")
+        ? { costs: [] }
+        : {
+            orders,
+            more: false,
+            summary: {
+              customer_count: 5,
+              order_count: 5,
+              delivered_profit_cents: 900,
+              expected_profit_cents: 1800,
+              missing_cost_count: 0,
+            },
+          },
+    );
+  });
+  let renderer;
+  await act(async () => {
+    renderer = create(
+      React.createElement(Sales, {
+        catalog: { products: [] },
+        refresh: async () => {},
+      }),
+    );
+  });
+  t.after(() => act(() => renderer.unmount()));
+  const root = renderer.root;
+  const button = (label) =>
+    root.findAllByType("button").find((b) => b.children.includes(label));
+  await act(async () => button("الطلبات والتحصيل").props.onClick());
+  const article = (id) =>
+    root
+      .findAllByType("article")
+      .find((a) => textOf(a.findByType("h3")).includes(id));
+  assert.match(
+    textOf(article("own-pending").findByType("h3")),
+    /بانتظار التسليم بإيدي/,
+  );
+  assert.doesNotMatch(textOf(article("own-pending")), /مع الدي?ليفري/);
+  assert.match(
+    textOf(article("own-delivered").findByType("h3")),
+    /تم التسليم بإيدي/,
+  );
+  assert.match(textOf(article("courier").findByType("h3")), /مع الديليفري/);
+  assert.match(textOf(article("cancelled").findByType("h3")), /ملغى/);
+  assert.ok(
+    article("own-confirmed")
+      .findAllByType("button")
+      .some((b) => b.children.includes("جهّز للتسليم بإيدي")),
+  );
+  assert.ok(requests.every((r) => r.method === "GET"));
+  await act(async () =>
+    article("own-pending")
+      .findAllByType("button")
+      .find((b) => b.children.includes("تم التسليم بإيدي"))
+      .props.onClick(),
+  );
+  const patch = requests.find((r) => r.method === "PATCH");
+  assert.deepEqual(patch.data, {
+    id: "own-pending",
+    status: "delivered",
+    from: "dispatched",
+  });
+  assert.match(
+    textOf(article("own-pending").findByType("h3")),
+    /تم التسليم بإيدي/,
+  );
+  await act(async () => button("الزبونات").props.onClick());
+  const rows = root.findByType("tbody").findAllByType("tr");
+  const row = (id) => rows.find((r) => textOf(r).includes(id));
+  assert.match(textOf(row("own-confirmed")), /مؤكّد — تسليم بإيدي/);
+  assert.doesNotMatch(textOf(row("own-confirmed")), /طلع مع الدليفري/);
+  assert.match(textOf(row("own-pending")), /تم التسليم بإيدي/);
+  assert.match(textOf(row("courier")), /مع الدليفري/);
+  assert.match(textOf(row("courier")), /طلع مع الدليفري:/);
+  assert.match(textOf(row("cancelled")), /ملغى/);
+  assert.equal(requests.filter((r) => r.method !== "GET").length, 1);
+});
