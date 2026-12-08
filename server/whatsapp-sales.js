@@ -150,17 +150,13 @@ export async function whatsappSales({
       .prepare(
         `SELECT s.id, customer_name, phone, address, city, status, created_at, dispatched_at,
         delivered_at, collected_at, delivery_charge_cents, delivery_cost_cents, on_hold, hold_note, delivery_note,
-        m.position AS mikexpress_position,
         SUM(i.unit_cents * i.qty) AS subtotal_cents,
         CASE WHEN COUNT(i.cost_cents) = COUNT(*) THEN SUM(i.cost_cents * i.qty) END AS purchase_cents,
         json_group_array(json_object('variant_id', i.variant_id, 'title', i.title, 'size', i.size, 'color', i.color,
           'qty', i.qty, 'unit_cents', i.unit_cents)) AS items
        FROM whatsapp_sales s JOIN whatsapp_sale_items i ON i.sale_id = s.id
-       LEFT JOIN mikexpress_order_positions m ON m.sale_id = s.id
        WHERE ${filters}
-       GROUP BY s.id
-       ORDER BY (m.position IS NULL), m.position, s.created_at DESC, s.id DESC
-       LIMIT 31 OFFSET ?`,
+       GROUP BY s.id ORDER BY s.created_at DESC, s.id DESC LIMIT 31 OFFSET ?`,
       )
       .bind(...filterParams, offset)
       .all();
