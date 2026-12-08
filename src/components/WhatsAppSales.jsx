@@ -1226,6 +1226,11 @@ export default function WhatsAppSales({ catalog, refresh }) {
                 : "ما في طلبات بهالفترة."}
             </p>
           )}
+          {!!orderPage.orders.length && (
+            <p className="text-sm">
+              الترتيب حسب آخر مطابقة لصور MikExpress؛ باقي الطلبات بتظهر بعدها.
+            </p>
+          )}
           {orderPage.orders.map((o) => {
             const total = o.subtotal_cents + o.delivery_charge_cents;
             const profit =
@@ -1245,6 +1250,14 @@ export default function WhatsAppSales({ catalog, refresh }) {
                         ? "On hold — معلّق"
                         : statusLabel[o.status]}
                     </h3>
+                    <p className="text-sm">
+                      {o.mikexpress_position
+                        ? `MikExpress · ترتيب ${o.mikexpress_position}`
+                        : "خارج صور مطابقة MikExpress"}
+                    </p>
+                    <p className="break-all text-xs">
+                      مرجع الطلب: <bdi>{o.id}</bdi>
+                    </p>
                     <p>
                       <bdi>{o.phone}</bdi> ·{" "}
                       {[o.city, o.address].filter(Boolean).join(" · ")}
