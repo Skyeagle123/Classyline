@@ -490,6 +490,7 @@ export default function WhatsAppSales({ catalog, refresh }) {
   const [query, setQuery] = useState("");
   const [stockCategory, setStockCategory] = useState("shop-all");
   const [day, setDay] = useState("");
+  const [endDay, setEndDay] = useState("");
   const [orderSearch, setOrderSearch] = useState("");
   const [orderSearchDraft, setOrderSearchDraft] = useState("");
   const [dateBasis, setDateBasis] = useState("created");
@@ -514,7 +515,9 @@ export default function WhatsAppSales({ catalog, refresh }) {
   const [holdNote, setHoldNote] = useState("");
   const [deliveryNote, setDeliveryNote] = useState("");
   const products = catalog?.products ?? [];
-  const activeProducts = products.filter((p) => p.active !== 0 && p.active !== false);
+  const activeProducts = products.filter(
+    (p) => p.active !== 0 && p.active !== false,
+  );
   const allVariants = products.flatMap((p) =>
     p.variants.map((v) => ({ ...v, product: p })),
   );
@@ -522,8 +525,9 @@ export default function WhatsAppSales({ catalog, refresh }) {
   const stockCategories = collections
     .map((category) => ({
       ...category,
-      image: activeProducts.find((product) => inCollection(product, category.slug))
-        ?.image,
+      image: activeProducts.find((product) =>
+        inCollection(product, category.slug),
+      )?.image,
     }))
     .filter(
       ({ image, slug }) =>
@@ -547,9 +551,13 @@ export default function WhatsAppSales({ catalog, refresh }) {
     selectedDay = day,
     selectedSearch = orderSearch,
     selectedBasis = dateBasis,
+    selectedTo = endDay,
   ) {
+    if (selectedDay && selectedTo && selectedDay > selectedTo)
+      throw new Error("تاريخ البداية لازم يكون قبل تاريخ النهاية أو نفسه");
     const params = new URLSearchParams({ offset: String(start) });
-    if (selectedDay) params.set("day", selectedDay);
+    if (selectedDay) params.set("from", selectedDay);
+    if (selectedTo) params.set("to", selectedTo);
     if (selectedSearch.trim()) params.set("q", selectedSearch.trim());
     if (selectedBasis !== "created") params.set("date_basis", selectedBasis);
     setOrderPage(await api(endpoint + "?" + params));
@@ -604,9 +612,10 @@ export default function WhatsAppSales({ catalog, refresh }) {
       setDelivery({ deliveryCharge: "0", deliveryCost: "0" });
       setItems([blankItem()]);
       setDay("");
+      setEndDay("");
       setOrderSearchDraft("");
       setTab("history");
-      await Promise.all([refresh(), loadOrders(0, "", "", "created")]);
+      await Promise.all([refresh(), loadOrders(0, "", "", "created", "")]);
     });
   }
 
@@ -1124,8 +1133,8 @@ export default function WhatsAppSales({ catalog, refresh }) {
               </button>
             )}
             <p className="w-full text-sm">
-              البحث ضمن كل الطلبات. إذا اخترت تاريخ، بتظهر النتائج بهالتاريخ
-              فقط.
+              البحث ضمن كل الطلبات. إذا اخترت فترة، بتظهر النتائج ضمنها، مع يوم
+              البداية ويوم النهاية كاملين.
             </p>
           </form>
           <button
@@ -1135,7 +1144,8 @@ export default function WhatsAppSales({ catalog, refresh }) {
             onClick={() => {
               const today = deliveryDay();
               setDay(today);
-              run(() => loadOrders(0, today, orderSearch, "dispatched"));
+              setEndDay(today);
+              run(() => loadOrders(0, today, orderSearch, "dispatched", today));
             }}
           >
             طلعات الدليفري اليوم
@@ -1154,26 +1164,61 @@ export default function WhatsAppSales({ catalog, refresh }) {
               <option value="dispatched">تاريخ الطلعة مع الدليفري</option>
             </select>
           </label>
-          <label className="block">
-            {dateBasis === "dispatched"
-              ? "تاريخ الطلعة مع الدليفري"
-              : "تاريخ تسجيل الطلب"}
-            <input
-              className="input"
-              type="date"
-              value={day}
-              disabled={busy}
-              onChange={(e) => {
-                const next = e.target.value;
-                setDay(next);
-                run(() => loadOrders(0, next));
-              }}
-            />
-          </label>
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="block flex-1">
+              من تاريخ
+              <input
+                className="input"
+                type="date"
+                aria-label="من تاريخ"
+                value={day}
+                max={endDay || undefined}
+                disabled={busy}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setDay(next);
+                  run(() => loadOrders(0, next));
+                }}
+              />
+            </label>
+            <label className="block flex-1">
+              إلى تاريخ
+              <input
+                className="input"
+                type="date"
+                aria-label="إلى تاريخ"
+                value={endDay}
+                min={day || undefined}
+                disabled={busy}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setEndDay(next);
+                  run(() => loadOrders(0, day, orderSearch, dateBasis, next));
+                }}
+              />
+            </label>
+            {(day || endDay) && (
+              <button
+                className="navchip"
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setDay("");
+                  setEndDay("");
+                  run(() => loadOrders(0, "", orderSearch, dateBasis, ""));
+                }}
+              >
+                كل التواريخ
+              </button>
+            )}
+          </div>
           {dateBasis === "dispatched" && orderPage.tracking_summary && (
             <section className="card p-4 space-y-2">
               <h3 className="text-xl">
-                طلبات الدليفري {day ? `بتاريخ ${day}` : "بكل التواريخ"}
+                طلبات الدليفري{" "}
+                {day || endDay
+                  ? `من ${day || "البداية"} إلى ${endDay || "اليوم وما بعده"}`
+                  : "بكل التواريخ"}
               </h3>
               <p>عدد الطلبات: {orderPage.tracking_summary.courier_count}</p>
               <p>
@@ -1190,10 +1235,10 @@ export default function WhatsAppSales({ catalog, refresh }) {
               </p>
             </section>
           )}
-          {dateBasis === "created" && day && orderPage.summary && (
+          {dateBasis === "created" && (day || endDay) && orderPage.summary && (
             <section className="card p-4 space-y-1">
               <h3 className="text-xl">
-                ملخّص الطلبات المسلّمة المسجّلة بهالتاريخ
+                ملخّص الطلبات المسلّمة المسجّلة ضمن الفترة
                 {orderSearch ? " والمطابقة للبحث" : ""}
               </h3>
               <p>

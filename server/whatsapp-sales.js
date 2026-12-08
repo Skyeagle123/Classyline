@@ -1,4 +1,4 @@
-import { dispatchBounds } from "./delivery-dates.js";
+import { dateRange } from "./delivery-dates.js";
 import { digest } from "./security.js";
 import { normalizePhone } from "./checkout.js";
 import { customerLedger } from "./customer-ledger.js";
@@ -128,19 +128,17 @@ export async function whatsappSales({
     const dateBasis = url.searchParams.get("date_basis") || "created";
     if (!["created", "dispatched"].includes(dateBasis))
       fail(400, "اختار نوع التاريخ");
-    const bounds =
-      dateBasis === "dispatched" && day
-        ? dispatchBounds(day, fail)
-        : [null, null];
-    // Owner's rule: customer delivery charge 0 = own delivery; a positive
-    // charge (normally $4) = courier. No separate classification is required.
+    const range = dateRange(url, fail);
+    // Charge zero means own delivery; departure filters include couriers only.
     const dateFilter =
       dateBasis === "dispatched"
-        ? `s.delivery_charge_cents > 0 AND s.dispatched_at IS NOT NULL AND (? IS NULL OR (s.dispatched_at >= ? AND s.dispatched_at < ?))`
-        : `(? IS NULL OR s.business_day = ?)`;
+        ? `s.delivery_charge_cents > 0 AND s.dispatched_at IS NOT NULL AND (? IS NULL OR s.dispatched_at >= ?) AND (? IS NULL OR s.dispatched_at < ?)`
+        : `(? IS NULL OR s.business_day >= ?) AND (? IS NULL OR s.business_day <= ?)`;
     const filters = `${dateFilter} AND ${matchingCustomer}`;
     const filterParams = [
-      ...(dateBasis === "dispatched" ? [day, ...bounds] : [day, day]),
+      ...(dateBasis === "dispatched"
+        ? [range.start, range.start, range.end, range.end]
+        : [range.from, range.from, range.to, range.to]),
       query,
       query,
       digits,
@@ -148,7 +146,7 @@ export async function whatsappSales({
     ];
     const rows = await db
       .prepare(
-        `SELECT s.id, customer_name, phone, address, city, status, created_at, dispatched_at,
+        `WITH filtered AS (SELECT s.id, customer_name, phone, address, city, status, created_at, dispatched_at,
         delivered_at, collected_at, delivery_charge_cents, delivery_cost_cents, on_hold, hold_note, delivery_note,
         SUM(i.unit_cents * i.qty) AS subtotal_cents,
         CASE WHEN COUNT(i.cost_cents) = COUNT(*) THEN SUM(i.cost_cents * i.qty) END AS purchase_cents,
@@ -156,12 +154,25 @@ export async function whatsappSales({
           'qty', i.qty, 'unit_cents', i.unit_cents)) AS items
        FROM whatsapp_sales s JOIN whatsapp_sale_items i ON i.sale_id = s.id
        WHERE ${filters}
-       GROUP BY s.id ORDER BY s.created_at DESC, s.id DESC LIMIT 31 OFFSET ?`,
+       GROUP BY s.id),
+       original AS (
+         SELECT f.*, ROW_NUMBER() OVER (ORDER BY created_at DESC, id DESC) AS slot,
+           m.position AS courier_position
+         FROM filtered f LEFT JOIN mikexpress_order_positions m ON m.sale_id=f.id
+       ), slots AS (
+         SELECT slot, ROW_NUMBER() OVER (ORDER BY slot) AS rank FROM original WHERE courier_position IS NOT NULL
+       ), matched AS (
+         SELECT id, ROW_NUMBER() OVER (ORDER BY courier_position) AS rank FROM original WHERE courier_position IS NOT NULL
+       ), placement AS (
+         SELECT matched.id, slots.slot AS display_slot FROM matched JOIN slots USING(rank)
+         UNION ALL SELECT id, slot FROM original WHERE courier_position IS NULL
+       ) SELECT original.* FROM original JOIN placement USING(id)
+       ORDER BY placement.display_slot LIMIT 31 OFFSET ?`,
       )
       .bind(...filterParams, offset)
       .all();
     const summary =
-      day &&
+      (range.from || range.to) &&
       (await db
         .prepare(
           `WITH delivered AS (

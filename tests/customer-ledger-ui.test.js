@@ -397,16 +397,23 @@ test("history search submits server filters, keeps search across pages and dates
   assert.equal(params().get("offset"), "30");
   await act(async () =>
     root
-      .findByProps({ type: "date" })
+      .findByProps({ "aria-label": "من تاريخ" })
       .props.onChange({ target: { value: "2026-12-07" } }),
   );
   assert.equal(params().get("q"), "Rana");
-  assert.equal(params().get("day"), "2026-12-07");
+  assert.equal(params().get("from"), "2026-12-07");
+  await act(async () =>
+    root
+      .findByProps({ "aria-label": "إلى تاريخ" })
+      .props.onChange({ target: { value: "2026-12-09" } }),
+  );
+  assert.equal(params().get("to"), "2026-12-09");
+
   assert.equal(params().get("offset"), "0");
   await act(async () => button("مسح البحث").props.onClick());
   assert.equal(input().props.value, "");
   assert.equal(params().has("q"), false);
-  assert.equal(params().get("day"), "2026-12-07");
+  assert.equal(params().get("from"), "2026-12-07");
   assert.ok(requests.every((r) => r.method === "GET"));
 });
 
@@ -460,7 +467,7 @@ test("customer tab searches names and keeps search, status and event-date filter
   );
   await act(async () =>
     root
-      .findByProps({ type: "date" })
+      .findByProps({ "aria-label": "من تاريخ" })
       .props.onChange({ target: { value: "2026-12-07" } }),
   );
   const params = () =>
@@ -468,7 +475,14 @@ test("customer tab searches names and keeps search, status and event-date filter
   assert.equal(params().get("q"), "Rana");
   assert.equal(params().get("status"), "dispatched");
   assert.equal(params().get("date_basis"), "dispatched");
-  assert.equal(params().get("day"), "2026-12-07");
+  assert.equal(params().get("from"), "2026-12-07");
+  await act(async () =>
+    root
+      .findByProps({ "aria-label": "إلى تاريخ" })
+      .props.onChange({ target: { value: "2026-12-09" } }),
+  );
+  assert.equal(params().get("to"), "2026-12-09");
+
   assert.equal(params().get("offset"), "0");
   await act(async () => button("التالي").props.onClick());
   assert.equal(params().get("offset"), "50");
@@ -476,9 +490,10 @@ test("customer tab searches names and keeps search, status and event-date filter
   await act(async () => button("مسح البحث").props.onClick());
   assert.equal(params().has("q"), false);
   assert.equal(params().get("offset"), "0");
-  assert.equal(params().get("day"), "2026-12-07");
+  assert.equal(params().get("from"), "2026-12-07");
   assert.equal(params().get("status"), "dispatched");
   await act(async () => button("كل التواريخ").props.onClick());
-  assert.equal(params().has("day"), false);
+  assert.equal(params().has("from"), false);
+  assert.equal(params().has("to"), false);
   assert.ok(requests.every((r) => r.method === "GET"));
 });

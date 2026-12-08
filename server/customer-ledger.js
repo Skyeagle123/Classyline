@@ -1,4 +1,4 @@
-import { dispatchBounds } from "./delivery-dates.js";
+import { dateRange } from "./delivery-dates.js";
 export async function customerLedger({ db, url, integer, fail }) {
   const status = url.searchParams.get("status") || "";
   if (
@@ -40,8 +40,7 @@ export async function customerLedger({ db, url, integer, fail }) {
     delivered: "delivered_at",
   };
   if (!Object.hasOwn(columns, basis)) fail(400, "اختار نوع التاريخ");
-  const day = url.searchParams.get("day");
-  const bounds = day === null ? [null, null] : dispatchBounds(day, fail);
+  const range = dateRange(url, fail);
   const dateColumn = columns[basis];
   const availableDate =
     basis === "dispatched"
@@ -49,7 +48,7 @@ export async function customerLedger({ db, url, integer, fail }) {
       : basis === "delivered"
         ? "delivered_at IS NOT NULL"
         : "1=1";
-  const params = [status, query, query, digits, digits, ...bounds];
+  const params = [status, query, query, digits, digits, range.start, range.end];
   // WhatsApp items retain purchase costs at the time of sale. Website orders
   // have no purchase-cost snapshot; never substitute today's catalog costs.
   const ledger = `WITH ledger AS (
@@ -73,7 +72,7 @@ export async function customerLedger({ db, url, integer, fail }) {
     FROM orders s
   ), filtered AS (SELECT * FROM ledger WHERE (?1='' OR status=?1)
     AND (?2='' OR instr(lower(customer_name),lower(?3))>0 OR (?4<>'' AND instr(phone,?5)>0))
-    AND ${availableDate} AND (?6 IS NULL OR (${dateColumn}>=?6 AND ${dateColumn}<?7)))`;
+    AND ${availableDate} AND (?6 IS NULL OR ${dateColumn}>=?6) AND (?7 IS NULL OR ${dateColumn}<?7))`;
   const [rows, totals] = await db.batch([
     db
       .prepare(
