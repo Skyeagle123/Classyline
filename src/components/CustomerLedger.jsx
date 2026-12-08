@@ -23,7 +23,8 @@ export default function CustomerLedger() {
     status: "",
     offset: 0,
     q: "",
-    day: "",
+    from: "",
+    to: "",
     date_basis: "created",
   });
   const [searchDraft, setSearchDraft] = useState("");
@@ -40,7 +41,12 @@ export default function CustomerLedger() {
       offset: String(filter.offset),
     });
     if (filter.q) params.set("q", filter.q);
-    if (filter.day) params.set("day", filter.day);
+    if (filter.from && filter.to && filter.from > filter.to) {
+      setError("تاريخ البداية لازم يكون قبل تاريخ النهاية أو نفسه");
+      return () => controller.abort();
+    }
+    if (filter.from) params.set("from", filter.from);
+    if (filter.to) params.set("to", filter.to);
     if (filter.date_basis !== "created")
       params.set("date_basis", filter.date_basis);
     api("/admin/whatsapp-sales?" + params, { signal: controller.signal })
@@ -129,22 +135,32 @@ export default function CustomerLedger() {
             <option value="delivered">تاريخ التسليم</option>
           </select>
         </label>
-        <label className="block">
-          التاريخ
-          <input
-            className="input"
-            type="date"
-            value={filter.day}
-            onChange={(event) =>
-              setFilter({ ...filter, day: event.target.value, offset: 0 })
-            }
-          />
-        </label>
-        {filter.day && (
+        {[
+          ["from", "من تاريخ"],
+          ["to", "إلى تاريخ"],
+        ].map(([key, label]) => (
+          <label className="block" key={key}>
+            {label}
+            <input
+              className="input"
+              type="date"
+              aria-label={label}
+              value={filter[key]}
+              min={key === "to" ? filter.from || undefined : undefined}
+              max={key === "from" ? filter.to || undefined : undefined}
+              onChange={(event) =>
+                setFilter({ ...filter, [key]: event.target.value, offset: 0 })
+              }
+            />
+          </label>
+        ))}
+        {(filter.from || filter.to) && (
           <button
             className="navchip"
             type="button"
-            onClick={() => setFilter({ ...filter, day: "", offset: 0 })}
+            onClick={() =>
+              setFilter({ ...filter, from: "", to: "", offset: 0 })
+            }
           >
             كل التواريخ
           </button>
@@ -158,8 +174,9 @@ export default function CustomerLedger() {
         </button>
       </div>
       <p className="text-sm">
-        التواريخ غير المحفوظة بتظهر —. تاريخ التسجيل ما بيعني تاريخ تغيير
-        الحالة. فلتر الطلعة بيستثني التوصيل اللي قيمته صفر.
+        الفترة بتشمل يوم البداية ويوم النهاية كاملين. التواريخ غير المحفوظة
+        بتظهر —. تاريخ التسجيل ما بيعني تاريخ تغيير الحالة. فلتر الطلعة بيستثني
+        التوصيل اللي قيمته صفر.
       </p>
       <p>
         الربح = بيع البضاعة ناقص كلفتها، بلا دليفري. ربح الطلبات اللي بعد ما

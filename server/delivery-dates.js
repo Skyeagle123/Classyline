@@ -36,3 +36,26 @@ export function dispatchBounds(day, fail) {
   }
   return [start(day, utc), start(next, utc + 86400)];
 }
+
+// Inclusive calendar dates; legacy day remains supported for saved links.
+export function dateRange(url, fail) {
+  const day = url.searchParams.get("day");
+  const from = url.searchParams.get("from") || null;
+  const to = url.searchParams.get("to") || null;
+  if (day !== null && (from || to)) fail(400, "اختار فترة أو يوم واحد");
+  const first = day ?? from;
+  const last = day ?? to;
+  if (
+    (first !== null && !validDay(first)) ||
+    (last !== null && !validDay(last))
+  )
+    fail(400, "اختار تاريخ صحيح");
+  if (first && last && first > last)
+    fail(400, "تاريخ البداية لازم يكون قبل تاريخ النهاية أو نفسه");
+  return {
+    from: first,
+    to: last,
+    start: first ? dispatchBounds(first, fail)[0] : null,
+    end: last ? dispatchBounds(last, fail)[1] : null,
+  };
+}

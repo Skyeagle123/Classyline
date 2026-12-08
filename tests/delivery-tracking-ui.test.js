@@ -83,7 +83,8 @@ test("history shows a simple departure-date filter and today shortcut without de
   assert.ok(!textOf(root).includes("غير محدّدة"));
   await act(async () => button("طلعات الدليفري اليوم").props.onClick());
   params = new URL(requests.at(-1).url, "https://test").searchParams;
-  assert.equal(params.get("day"), deliveryDay());
+  assert.equal(params.get("from"), deliveryDay());
+  assert.equal(params.get("to"), deliveryDay());
   assert.equal(params.get("date_basis"), "dispatched");
   assert.equal(params.get("q"), "Rana");
   assert.equal(params.has("delivery_method"), false);
