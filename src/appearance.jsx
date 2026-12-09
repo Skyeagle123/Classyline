@@ -7,7 +7,11 @@ const AppearanceContext = createContext({
 });
 export const useAppearance = () => useContext(AppearanceContext);
 export function AppearanceProvider({ children }) {
-  const [appearance, setAppearance] = useState(DEFAULT_APPEARANCE);
+  // Do not flash the default snow before the saved choice arrives.
+  const [appearance, setAppearance] = useState(() => ({
+    ...DEFAULT_APPEARANCE,
+    weather: "none",
+  }));
   useEffect(() => {
     const controller = new AbortController();
     api("/storefront-appearance", { signal: controller.signal })
