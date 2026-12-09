@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 const bundle = await build({
   stdin: {
     contents:
-      "export {default as Settings} from './src/components/AppearanceSettings.jsx';export {default as Weather} from './src/components/WeatherEffect.jsx';export {default as Home} from './src/pages/Home.jsx';export {AppearanceProvider,useAppearance} from './src/appearance.jsx';",
+      "export {default as Settings} from './src/components/AppearanceSettings.jsx';export {default as Weather} from './src/components/WeatherEffect.jsx';export {default as Home} from './src/pages/Home.jsx';export {AppearanceProvider,useAppearance} from './src/appearance.jsx';export {default as Canary} from './src/components/CanaryEffect.jsx';",
     resolveDir: process.cwd(),
   },
   bundle: true,
@@ -23,7 +23,7 @@ new Function("require", "module", "exports", bundle.outputFiles[0].text)(
   module,
   module.exports,
 );
-const { Settings, Weather, Home, AppearanceProvider, useAppearance } =
+const { Settings, Weather, Home, AppearanceProvider, useAppearance, Canary } =
   module.exports;
 test("appearance editor previews choices and saves only explicit appearance fields", async (t) => {
   const requests = [];
@@ -35,9 +35,15 @@ test("appearance editor previews choices and saves only explicit appearance fiel
         ? {
             background_color: body.background_color,
             weather: body.weather,
+            bird_enabled: body.bird_enabled,
             revision: 3,
           }
-        : { background_color: "#f7f2ea", weather: "snow", revision: 2 },
+        : {
+            background_color: "#f7f2ea",
+            weather: "snow",
+            bird_enabled: true,
+            revision: 2,
+          },
     );
   });
   let r;
@@ -61,12 +67,23 @@ test("appearance editor previews choices and saves only explicit appearance fiel
   );
   assert.equal(requests.filter((x) => x.method === "PUT").length, 0);
   assert.ok(r.root.findByProps({ className: "weather-effect weather-rain" }));
+  assert.ok(r.root.findByProps({ "data-testid": "canary-effect" }));
+  await act(async () =>
+    r.root
+      .findByProps({ "aria-label": "عصفور كناري متحرّك" })
+      .props.onChange({ target: { checked: false } }),
+  );
+  assert.equal(
+    r.root.findAllByProps({ "data-testid": "canary-effect" }).length,
+    0,
+  );
   await act(async () =>
     r.root.findByType("form").props.onSubmit({ preventDefault() {} }),
   );
   assert.deepEqual(requests.at(-1).body, {
     background_color: "#e4ece8",
     weather: "rain",
+    bird_enabled: false,
     expected_revision: 2,
   });
   assert.equal(requests.at(-1).url, "/api/admin/storefront-appearance");
@@ -181,4 +198,31 @@ test("slow appearance loading never flashes snow before saved rain or no-weather
       );
     act(() => renderer.unmount());
   }
+});
+
+test("canary is a decorative independent SVG and stays off admin pages", () => {
+  let renderer;
+  act(() => {
+    renderer = create(React.createElement(Canary, { enabled: true }));
+  });
+  assert.equal(
+    renderer.root.findByProps({ "data-testid": "canary-effect" }).props[
+      "aria-hidden"
+    ],
+    "true",
+  );
+  assert.equal(renderer.root.findAllByType("svg").length, 1);
+  assert.equal(renderer.root.findAllByType("button").length, 0);
+  act(() => renderer.update(React.createElement(Canary, { enabled: false })));
+  assert.equal(renderer.toJSON(), null);
+  act(() =>
+    renderer.update(
+      React.createElement(Canary, { enabled: true, disabled: true }),
+    ),
+  );
+  assert.equal(renderer.toJSON(), null);
+  act(() => renderer.unmount());
+  const css = readFileSync("src/index.css", "utf8");
+  assert.match(css, /canary-stroll/);
+  assert.match(css, /\.canary-layer[\s\S]*?pointer-events:\s*none/);
 });

@@ -1,6 +1,7 @@
 export const DEFAULT_APPEARANCE = Object.freeze({
   background_color: "#f7f2ea",
   weather: "snow",
+  bird_enabled: true,
   revision: 0,
 });
 export function appearanceColors(background) {

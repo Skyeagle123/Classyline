@@ -11,6 +11,7 @@ export function AppearanceProvider({ children }) {
   const [appearance, setAppearance] = useState(() => ({
     ...DEFAULT_APPEARANCE,
     weather: "none",
+    bird_enabled: false,
   }));
   useEffect(() => {
     const controller = new AbortController();
