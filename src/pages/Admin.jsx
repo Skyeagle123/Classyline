@@ -1,3 +1,4 @@
+import AppearanceSettings from "../components/AppearanceSettings.jsx";
 import React from "react";
 import { api, money } from "../api.js";
 import ProductEditor from "../components/ProductEditor.jsx";
@@ -118,6 +119,7 @@ export default function Admin() {
       <a className="btn" href="/admin/sales">
         مبيعات واتساب
       </a>
+      <AppearanceSettings />
       <ProductEditor {...{ catalog, refresh, run }} />
       <ExcelCatalog refresh={refresh} />
       <details>

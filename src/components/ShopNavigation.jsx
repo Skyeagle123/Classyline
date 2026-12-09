@@ -1,5 +1,10 @@
 import React from "react";
-import { categoryGroups } from "../../shared/categories.js";
+import ContactLinks from "./ContactLinks.jsx";
+import {
+  categoryGroups,
+  cottonUnderwear,
+  sleepwear,
+} from "../../shared/categories.js";
 
 export default function ShopNavigation() {
   const [open, setOpen] = React.useState(false);
@@ -39,22 +44,66 @@ export default function ShopNavigation() {
           setOpen(false);
       }}
     >
-      <a href="/category/new-in" onClick={() => setOpen(false)}>
-        New In
-      </a>
       <button
         type="button"
+        className="icon-button collection-trigger"
         ref={trigger}
+        aria-label="Open collections menu"
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((value) => !value)}
       >
-        Shop <span aria-hidden="true">{open ? "−" : "+"}</span>
+        <svg
+          width="24"
+          height="24"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <rect x="2" y="2" width="7" height="7" rx="1" />
+          <rect x="15" y="2" width="7" height="7" rx="1" />
+          <rect x="2" y="15" width="7" height="7" rx="1" />
+          <rect x="15" y="15" width="7" height="7" rx="1" />
+        </svg>
       </button>
-      <a href="/category/sale" onClick={() => setOpen(false)}>
-        Sale
-      </a>
+      {open && (
+        <button
+          type="button"
+          className="menu-shade"
+          aria-label="Close collections backdrop"
+          onClick={() => {
+            setOpen(false);
+            trigger.current?.focus();
+          }}
+        />
+      )}
       <div id={panelId} className="shop-panel" hidden={!open}>
+        <div className="menu-title">
+          <span>Collections</span>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Close collections menu"
+            onClick={() => {
+              setOpen(false);
+              trigger.current?.focus();
+            }}
+          >
+            ×
+          </button>
+        </div>
+        <a href="/" onClick={() => setOpen(false)}>
+          Home
+        </a>
+        <a href="/category/new-in" onClick={() => setOpen(false)}>
+          New In
+        </a>
+        <a href="/category/sale" onClick={() => setOpen(false)}>
+          Sale
+        </a>
         <a
           className="shop-all-link"
           href="/category/shop-all"
@@ -85,6 +134,31 @@ export default function ShopNavigation() {
             </ul>
           </section>
         ))}
+        <section aria-label="Sleepwear collections">
+          <h2 className="shop-group-heading">Pajamas &amp; Sleepwear</h2>
+          <ul>
+            {sleepwear.map((c) => (
+              <li key={c.slug}>
+                <a href={`/category/${c.slug}`} onClick={() => setOpen(false)}>
+                  {c.shortLabel}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+        <section aria-label="Underwear collections">
+          <h2 className="shop-group-heading">Cotton &amp; Underwear</h2>
+          <ul>
+            {cottonUnderwear.map((c) => (
+              <li key={c.slug}>
+                <a href={`/category/${c.slug}`} onClick={() => setOpen(false)}>
+                  {c.shortLabel}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+        <ContactLinks text className="menu-contact" />
       </div>
     </nav>
   );

@@ -2,33 +2,76 @@ import React from "react";
 import { useCart } from "../store.jsx";
 import CartDrawer from "./CartDrawer.jsx";
 import ShopNavigation from "./ShopNavigation.jsx";
-import ContactLinks from "./ContactLinks.jsx";
+import ProductSearch from "./ProductSearch.jsx";
 export default function Header() {
   const { count } = useCart(),
-    [open, setOpen] = React.useState(false);
+    [open, setOpen] = React.useState(false),
+    [search, setSearch] = React.useState(false);
   return (
     <>
-      <div className="announcement">
-        Delivery throughout Lebanon · Cash on Delivery
-      </div>
       <a href="#main-content" className="skip-link">
         Skip to content
       </a>
-      <header className="sticky top-0 z-10">
-        <div className="header-inner max-w-7xl mx-auto px-4 py-4 flex flex-wrap items-center gap-4">
-          <a href="/" className="brand">
-            <img src="/classyline-christmas-family-logo.jpg" alt="ClassyLine — festive family logo" width="76" height="76" />
+      <header className="boutique-header">
+        <div className="announcement">Delivery across Lebanon · $4</div>
+        <div className="boutique-masthead">
+          <ShopNavigation />
+          <a href="/" className="boutique-brand" aria-label="ClassyLine home">
+            <img
+              src="/classyline-christmas-family-logo.jpg"
+              alt=""
+              width="54"
+              height="54"
+            />
+            <span>ClassyLine</span>
           </a>
-          <nav aria-label="Shopping" className="header-bag ml-auto flex gap-2">
-            <button className="navchip" onClick={() => setOpen(true)}>
-              Bag ({count})
+          <div className="boutique-tools">
+            <button
+              type="button"
+              aria-label="Search products"
+              className="icon-button"
+              onClick={() => setSearch(true)}
+            >
+              <svg
+                width="23"
+                height="23"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <circle cx="10.5" cy="10.5" r="7" />
+                <path d="m16 16 5 5" />
+              </svg>
             </button>
-          </nav>
-          <ContactLinks className="header-contact" />
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={`Open shopping bag, ${count} items`}
+              onClick={() => setOpen(true)}
+            >
+              <svg
+                width="24"
+                height="25"
+                viewBox="0 0 24 26"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <path d="M4 8h16l1 15H3L4 8Z" />
+                <path d="M8 9V6a4 4 0 0 1 8 0v3" />
+              </svg>
+              {count > 0 && <span className="bag-count">{count}</span>}
+            </button>
+          </div>
         </div>
-        <ShopNavigation />
       </header>
       <CartDrawer open={open} onClose={() => setOpen(false)} />
+      <ProductSearch open={search} onClose={() => setSearch(false)} />
     </>
   );
 }

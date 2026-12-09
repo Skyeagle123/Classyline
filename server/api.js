@@ -1,3 +1,4 @@
+import { readAppearance, saveAppearance } from "./storefront-appearance.js";
 import { whatsappSales, whatsappCosts } from "./whatsapp-sales.js";
 import { digest, passwordHash, equal, cookie } from "./security.js";
 import {
@@ -205,6 +206,8 @@ export async function handle(request, env) {
       request.headers.get("origin") !== new URL(request.url).origin
     )
       fail(403, "Same-origin request required");
+    if (path === "/api/storefront-appearance" && method === "GET")
+      return json(await readAppearance(db));
     if (path === "/api/catalog" && method === "GET") {
       await expirePendingOrders(db, now);
       const products = (
@@ -274,6 +277,10 @@ export async function handle(request, env) {
     }
     if (path.startsWith("/api/admin/")) {
       await admin(db, request, now);
+      if (path === "/api/admin/storefront-appearance" && method === "GET")
+        return json(await readAppearance(db));
+      if (path === "/api/admin/storefront-appearance" && method === "PUT")
+        return json(await saveAppearance(db, await body(request), now, fail));
       if (path === "/api/admin/whatsapp-costs" && method === "GET")
         return json(await whatsappCosts(db));
       if (

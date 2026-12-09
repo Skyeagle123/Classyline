@@ -1,3 +1,6 @@
+import { AppearanceProvider, useAppearance } from "./appearance.jsx";
+import { appearanceColors } from "../shared/storefront-appearance.js";
+import WeatherEffect from "./components/WeatherEffect.jsx";
 import React from "react";
 import "@fontsource/manrope/400.css";
 import "@fontsource/manrope/600.css";
@@ -46,8 +49,7 @@ function usePath() {
   return path;
 }
 
-function Router() {
-  const path = usePath();
+function Router({ path }) {
   const cat = path.match(/^\/category\/(.+)$/);
   const prod = path.match(/^\/product\/(.+)$/);
   if (path === "/" || path === "") return <Home />;
@@ -64,16 +66,31 @@ function Router() {
 }
 
 function AppShell() {
+  const path = usePath();
+  const { appearance } = useAppearance();
+  const admin = path.startsWith("/admin");
   return (
     <CartProvider>
-      <Header />
-      <div id="main-content" tabIndex="-1">
-        <Router />
+      <div
+        className={admin ? "admin-shell" : "storefront-shell"}
+        style={
+          admin ? undefined : appearanceColors(appearance.background_color)
+        }
+      >
+        <WeatherEffect weather={appearance.weather} disabled={admin} />
+        <Header />
+        <div id="main-content" tabIndex="-1">
+          <Router path={path} />
+        </div>
+        <Footer />
+        <FloatingWhatsApp />
       </div>
-      <Footer />
-      <FloatingWhatsApp />
     </CartProvider>
   );
 }
 
-createRoot(document.getElementById("root")).render(<AppShell />);
+createRoot(document.getElementById("root")).render(
+  <AppearanceProvider>
+    <AppShell />
+  </AppearanceProvider>,
+);
