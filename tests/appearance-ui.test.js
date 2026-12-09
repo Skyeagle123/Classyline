@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 const bundle = await build({
   stdin: {
     contents:
-      "export {default as Settings} from './src/components/AppearanceSettings.jsx';export {default as Weather} from './src/components/WeatherEffect.jsx';export {default as Home} from './src/pages/Home.jsx';export {AppearanceProvider,useAppearance} from './src/appearance.jsx';export {default as Canary} from './src/components/CanaryEffect.jsx';",
+      "export {default as Settings} from './src/components/AppearanceSettings.jsx';export {default as Weather} from './src/components/WeatherEffect.jsx';export {default as Home} from './src/pages/Home.jsx';export {AppearanceProvider,useAppearance} from './src/appearance.jsx';export {default as Canary} from './src/components/CanaryEffect.jsx';export {default as Bees} from './src/components/BeeMascots.jsx';",
     resolveDir: process.cwd(),
   },
   bundle: true,
@@ -23,8 +23,15 @@ new Function("require", "module", "exports", bundle.outputFiles[0].text)(
   module,
   module.exports,
 );
-const { Settings, Weather, Home, AppearanceProvider, useAppearance, Canary } =
-  module.exports;
+const {
+  Settings,
+  Weather,
+  Home,
+  AppearanceProvider,
+  useAppearance,
+  Canary,
+  Bees,
+} = module.exports;
 test("appearance editor previews choices and saves only explicit appearance fields", async (t) => {
   const requests = [];
   t.mock.method(globalThis, "fetch", async (url, options = {}) => {
@@ -36,12 +43,14 @@ test("appearance editor previews choices and saves only explicit appearance fiel
             background_color: body.background_color,
             weather: body.weather,
             bird_enabled: body.bird_enabled,
+            bee_mascots_enabled: body.bee_mascots_enabled,
             revision: 3,
           }
         : {
             background_color: "#f7f2ea",
             weather: "snow",
             bird_enabled: true,
+            bee_mascots_enabled: false,
             revision: 2,
           },
     );
@@ -84,6 +93,7 @@ test("appearance editor previews choices and saves only explicit appearance fiel
     background_color: "#e4ece8",
     weather: "rain",
     bird_enabled: false,
+    bee_mascots_enabled: false,
     expected_revision: 2,
   });
   assert.equal(requests.at(-1).url, "/api/admin/storefront-appearance");
@@ -225,4 +235,56 @@ test("canary is a decorative independent SVG and stays off admin pages", () => {
   const css = readFileSync("src/index.css", "utf8");
   assert.match(css, /canary-stroll/);
   assert.match(css, /\.canary-layer[\s\S]*?pointer-events:\s*none/);
+});
+
+test("bee greeting plays only on a click, reports failures and stops when disabled", async () => {
+  let plays = 0,
+    pauses = 0;
+  const player = {
+    paused: true,
+    currentTime: 0,
+    play: async () => {
+      plays++;
+      player.paused = false;
+    },
+    pause: () => {
+      pauses++;
+      player.paused = true;
+    },
+  };
+  let r;
+  await act(async () => {
+    r = create(React.createElement(Bees, { enabled: true }), {
+      createNodeMock: (e) => (e.type === "audio" ? player : null),
+    });
+  });
+  assert.equal(plays, 0);
+  assert.equal(r.root.findByType("audio").props.preload, "none");
+  assert.equal(r.root.findByType("audio").props.autoPlay, undefined);
+  await act(async () => {
+    await r.root.findByType("button").props.onClick();
+    r.root.findByType("audio").props.onPlay();
+  });
+  assert.equal(plays, 1);
+  assert.equal(r.root.findByType("button").props["aria-pressed"], true);
+  await act(async () => {
+    await r.root.findByType("button").props.onClick();
+    r.root.findByType("audio").props.onPause();
+  });
+  assert.equal(pauses, 1);
+  player.play = async () => {
+    throw Error("blocked");
+  };
+  await act(async () => {
+    await r.root.findByType("button").props.onClick();
+  });
+  assert.ok(r.root.findByProps({ role: "status" }));
+  act(() => r.update(React.createElement(Bees, { enabled: false })));
+  assert.equal(r.toJSON(), null);
+  assert.equal(pauses, 2);
+  act(() =>
+    r.update(React.createElement(Bees, { enabled: true, disabled: true })),
+  );
+  assert.equal(r.toJSON(), null);
+  act(() => r.unmount());
 });

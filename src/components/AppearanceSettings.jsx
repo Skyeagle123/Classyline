@@ -1,3 +1,4 @@
+import BeeMascots from "./BeeMascots.jsx";
 import CanaryEffect from "./CanaryEffect.jsx";
 import React, { useState } from "react";
 import { api } from "../api.js";
@@ -32,7 +33,7 @@ export default function AppearanceSettings() {
       dir="rtl"
     >
       <summary className="text-2xl cursor-pointer">
-        مظهر الموقع — الخلفية والتلج والمطر والعصفور
+        مظهر الموقع — الخلفية والتأثيرات
       </summary>
       <p className="my-3">
         هالإعدادات بتغيّر شكل الموقع فقط. ما بتعدّل المنتجات أو المخزون أو
@@ -62,6 +63,7 @@ export default function AppearanceSettings() {
                   background_color: draft.background_color,
                   weather: draft.weather,
                   bird_enabled: Boolean(draft.bird_enabled),
+                  bee_mascots_enabled: Boolean(draft.bee_mascots_enabled),
                   expected_revision: draft.revision,
                 }),
               });
@@ -137,6 +139,24 @@ export default function AppearanceSettings() {
           <p className="text-sm">
             فيك تشغّله مع المطر أو التلج أو لحاله. ما بيحجب الأزرار.
           </p>
+          <label className="flex items-center gap-3">
+            <input
+              type="checkbox"
+              aria-label="زينة ونحّول مع فقاعة وصوت"
+              checked={Boolean(draft.bee_mascots_enabled)}
+              disabled={busy}
+              onChange={(event) =>
+                setDraft({
+                  ...draft,
+                  bee_mascots_enabled: event.target.checked,
+                })
+              }
+            />
+            زينة ونحّول مع فقاعة وصوت
+          </label>
+          <p className="text-sm">
+            الشخصيتان ثابتتان على الشاشة. الصوت بيشتغل بس بكبسة.
+          </p>
           <div
             className="appearance-preview"
             style={appearanceColors(draft.background_color)}
@@ -150,6 +170,9 @@ export default function AppearanceSettings() {
               المطر والتلج بيتوقّفوا، والعصفور بيضل ثابت، للي مفعّل تقليل الحركة
               بجهازه.
             </small>
+          </div>
+          <div className="bee-mascots-preview">
+            <BeeMascots enabled={draft.bee_mascots_enabled} />
           </div>
           <div className="flex gap-2 flex-wrap">
             <button className="btn" disabled={busy}>
@@ -165,6 +188,7 @@ export default function AppearanceSettings() {
                   background_color: DEFAULT_APPEARANCE.background_color,
                   weather: DEFAULT_APPEARANCE.weather,
                   bird_enabled: DEFAULT_APPEARANCE.bird_enabled,
+                  bee_mascots_enabled: DEFAULT_APPEARANCE.bee_mascots_enabled,
                 })
               }
             >

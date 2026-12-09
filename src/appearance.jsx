@@ -12,6 +12,7 @@ export function AppearanceProvider({ children }) {
     ...DEFAULT_APPEARANCE,
     weather: "none",
     bird_enabled: false,
+    bee_mascots_enabled: false,
   }));
   useEffect(() => {
     const controller = new AbortController();

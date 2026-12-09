@@ -1,3 +1,4 @@
+import BeeMascots from "./components/BeeMascots.jsx";
 import CanaryEffect from "./components/CanaryEffect.jsx";
 import { AppearanceProvider, useAppearance } from "./appearance.jsx";
 import { appearanceColors } from "../shared/storefront-appearance.js";
@@ -80,6 +81,7 @@ function AppShell() {
       >
         <WeatherEffect weather={appearance.weather} disabled={admin} />
         <CanaryEffect enabled={appearance.bird_enabled} disabled={admin} />
+        <BeeMascots enabled={appearance.bee_mascots_enabled} disabled={admin} />
         <Header />
         <div id="main-content" tabIndex="-1">
           <Router path={path} />

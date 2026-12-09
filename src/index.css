@@ -1120,3 +1120,89 @@ body:has(dialog[open]) .floating-contact {
     display: none;
   }
 }
+
+/* A static viewport companion. Only the sound button catches taps. */
+.bee-mascots {
+  position: fixed;
+  left: max(12px, env(safe-area-inset-left));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  z-index: 35;
+  width: 190px;
+  pointer-events: none;
+  color: #39231c;
+  font-family: Arial, sans-serif;
+}
+.bee-speech {
+  position: relative;
+  padding: 10px 12px;
+  border: 1px solid #b58a49;
+  border-radius: 16px;
+  background: #fffaf0;
+  box-shadow: 0 3px 12px #39231c18;
+  text-align: center;
+}
+.bee-speech::after {
+  content: "";
+  position: absolute;
+  bottom: -7px;
+  left: 40px;
+  width: 12px;
+  height: 12px;
+  background: #fffaf0;
+  border-right: 1px solid #b58a49;
+  border-bottom: 1px solid #b58a49;
+  transform: rotate(45deg);
+}
+.bee-speech p {
+  margin: 0 0 6px;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.bee-speech button {
+  pointer-events: auto;
+  cursor: pointer;
+  background: #702136;
+  color: #fff;
+  border-radius: 20px;
+  padding: 5px 12px;
+  min-height: 36px;
+  font-size: 12px;
+}
+.bee-speech button:focus-visible {
+  outline: 3px solid #d59a31;
+  outline-offset: 3px;
+}
+.bee-speech small {
+  display: block;
+  margin-top: 5px;
+  font-size: 11px;
+}
+.bee-mascots img {
+  display: block;
+  width: 152px;
+  height: auto;
+  margin: 10px auto 0;
+}
+.bee-mascots-preview {
+  position: relative;
+  min-height: 280px;
+}
+.bee-mascots-preview .bee-mascots {
+  position: absolute;
+  left: 12px;
+  bottom: 8px;
+  z-index: 1;
+}
+@media (max-width: 380px) {
+  .bee-mascots {
+    width: 168px;
+  }
+  .bee-mascots img {
+    width: 128px;
+  }
+}
+@media print {
+  .bee-mascots {
+    display: none;
+  }
+}
