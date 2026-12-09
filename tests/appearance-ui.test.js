@@ -1,0 +1,142 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import React from "react";
+import { create, act } from "react-test-renderer";
+import { build } from "esbuild";
+import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
+const bundle = await build({
+  stdin: {
+    contents:
+      "export {default as Settings} from './src/components/AppearanceSettings.jsx';export {default as Weather} from './src/components/WeatherEffect.jsx';export {default as Home} from './src/pages/Home.jsx';",
+    resolveDir: process.cwd(),
+  },
+  bundle: true,
+  write: false,
+  format: "cjs",
+  platform: "node",
+  external: ["react"],
+});
+const module = { exports: {} };
+new Function("require", "module", "exports", bundle.outputFiles[0].text)(
+  createRequire(import.meta.url),
+  module,
+  module.exports,
+);
+const { Settings, Weather, Home } = module.exports;
+test("appearance editor previews choices and saves only explicit appearance fields", async (t) => {
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (url, options = {}) => {
+    const body = options.body ? JSON.parse(options.body) : undefined;
+    requests.push({ url, method: options.method || "GET", body });
+    return Response.json(
+      options.method === "PUT"
+        ? {
+            background_color: body.background_color,
+            weather: body.weather,
+            revision: 3,
+          }
+        : { background_color: "#f7f2ea", weather: "snow", revision: 2 },
+    );
+  });
+  let r;
+  await act(async () => {
+    r = create(React.createElement(Settings));
+  });
+  t.after(() => act(() => r.unmount()));
+  await act(async () =>
+    r.root
+      .findAllByType("button")
+      .find((b) => b.children.includes("تحميل الإعدادات"))
+      .props.onClick(),
+  );
+  await act(async () =>
+    r.root
+      .findByProps({ "aria-label": "لون خلفية الموقع" })
+      .props.onChange({ target: { value: "#e4ece8" } }),
+  );
+  await act(async () =>
+    r.root.findByType("select").props.onChange({ target: { value: "rain" } }),
+  );
+  assert.equal(requests.filter((x) => x.method === "PUT").length, 0);
+  assert.ok(r.root.findByProps({ className: "weather-effect weather-rain" }));
+  await act(async () =>
+    r.root.findByType("form").props.onSubmit({ preventDefault() {} }),
+  );
+  assert.deepEqual(requests.at(-1).body, {
+    background_color: "#e4ece8",
+    weather: "rain",
+    expected_revision: 2,
+  });
+  assert.equal(requests.at(-1).url, "/api/admin/storefront-appearance");
+  assert.ok(
+    requests.every((x) => x.url === "/api/admin/storefront-appearance"),
+  );
+});
+test("weather overlays are decorative, bounded, absent from admin, and disabled by reduced-motion CSS", () => {
+  for (const weather of ["snow", "rain"]) {
+    let r;
+    act(() => {
+      r = create(React.createElement(Weather, { weather }));
+    });
+    assert.equal(r.root.findByType("div").props["aria-hidden"], "true");
+    assert.ok(r.root.findAllByType("span").length <= 28);
+    act(() => r.unmount());
+  }
+  for (const props of [
+    { weather: "none" },
+    { weather: "snow", disabled: true },
+  ]) {
+    let r;
+    act(() => {
+      r = create(React.createElement(Weather, props));
+    });
+    assert.equal(r.toJSON(), null);
+    act(() => r.unmount());
+  }
+  const css = readFileSync("src/index.css", "utf8");
+  assert.match(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
+  assert.match(css, /pointer-events:\s*none/);
+});
+test("homepage uses live catalogue category images and preserves catalogue product order", async (t) => {
+  const products = [
+    {
+      id: "b",
+      title: "Second",
+      category: "Tops",
+      image: "/b.jpg",
+      price_cents: 2500,
+      variants: [],
+    },
+    {
+      id: "a",
+      title: "First",
+      category: "Knitwear",
+      image: "/a.jpg",
+      price_cents: 1800,
+      variants: [],
+    },
+  ];
+  const old = globalThis.window;
+  globalThis.window = { location: { hostname: "classyline2.pages.dev" } };
+  t.after(() => {
+    globalThis.window = old;
+  });
+  t.mock.method(globalThis, "fetch", async () => Response.json({ products }));
+  let r;
+  await act(async () => {
+    r = create(React.createElement(Home));
+  });
+  t.after(() => act(() => r.unmount()));
+  const cards = r.root.findAllByProps({ className: "product-card" }); // Exact existing product component order is also asserted via links.
+  const hrefs = r.root
+    .findAllByType("a")
+    .map((a) => a.props.href)
+    .filter((h) => h.startsWith("/product/"));
+  assert.deepEqual(hrefs, ["/product/b", "/product/a"]);
+  assert.ok(r.root.findByProps({ href: "#collections" }));
+  const hero = r.root.findByProps({ fetchPriority: "high" });
+  assert.match(hero.props.src, /winter-edit-hero/);
+  assert.ok(r.root.findByProps({ href: "/category/tops" }));
+  assert.ok(r.root.findByProps({ href: "/category/knitwear" }));
+});

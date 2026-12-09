@@ -121,13 +121,19 @@ test("one taxonomy exposes all 18 clothing and five nested accessory categories"
   );
 });
 test("cotton sections include their products in the parent without mixing audiences", () => {
-  assert.deepEqual(cottonUnderwear.map((c) => c.shortLabel), ["Men", "Women", "Boys", "Girls"]);
+  assert.deepEqual(
+    cottonUnderwear.map((c) => c.shortLabel),
+    ["Men", "Women", "Boys", "Girls"],
+  );
   for (const category of cottonUnderwear) {
     const item = { category: category.label };
     assert(inCollection(item, "cotton-underwear"));
     assert(inCollection(item, "clothing"));
     for (const other of cottonUnderwear)
-      assert.equal(inCollection(item, other.slug), category.slug === other.slug);
+      assert.equal(
+        inCollection(item, other.slug),
+        category.slug === other.slug,
+      );
   }
   assert(inCollection({ category: "Cotton & Underwear" }, "cotton-underwear"));
   assert(!inCollection({ category: "Pajamas" }, "cotton-underwear"));
@@ -193,14 +199,19 @@ test("homepage tiles omit empty categories and groups while retaining populated 
   };
   const html = render(React.createElement(Tiles, props));
   assert.deepEqual(
-    [...html.matchAll(/class="category-tile" href="([^"]+)"/g)].map((match) => match[1]),
+    [...html.matchAll(/class="category-tile" href="([^"]+)"/g)].map(
+      (match) => match[1],
+    ),
     ["/category/sets", "/category/pajamas-sleepwear", "/category/cardigans"],
   );
   assert.doesNotMatch(html, /Accessories/);
   assert.equal((html.match(/class="category-placeholder"/g) || []).length, 1);
-  assert.equal(render(React.createElement(Tiles, { ...props, products: [] })), "");
+  assert.equal(
+    render(React.createElement(Tiles, { ...props, products: [] })),
+    "",
+  );
 });
-test("navigation disclosure has independent New In/Shop/Sale and keyboard/mobile close behavior", () => {
+test("collections menu contains all links and retains keyboard/mobile close behavior", () => {
   const handlers = new Map(),
     previousWindow = globalThis.window,
     previousDocument = globalThis.document;
@@ -223,13 +234,17 @@ test("navigation disclosure has independent New In/Shop/Sale and keyboard/mobile
             : { contains: () => false },
       });
     });
-    const nav = view.root.findByType("nav"),
-      button = view.root.findByType("button");
-    const direct = view.toJSON().children;
-    assert.deepEqual(
-      direct.slice(0, 3).map((el) => el.children[0]),
-      ["New In", "Shop ", "Sale"],
-    );
+    const nav = view.root.findByProps({ "aria-label": "Collections" }),
+      button = view.root.findByProps({ "aria-label": "Open collections menu" });
+    assert.equal(view.toJSON().children[0].type, "button");
+    for (const href of [
+      "/category/new-in",
+      "/category/sale",
+      "/category/scarves",
+      "/category/pajamas-sleepwear-men",
+      "/category/pajamas-sleepwear-girls",
+    ])
+      assert.ok(view.root.findByProps({ href }));
     assert.equal(button.props["aria-expanded"], false);
     assert.equal(
       view.root.findByProps({ className: "shop-panel" }).props.hidden,
