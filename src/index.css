@@ -890,13 +890,16 @@ body:has(dialog[open]) .floating-contact {
   height: var(--size);
   border-radius: 50%;
   background: white;
-  box-shadow: 0 0 4px #ffffff77;
+  box-shadow:
+    0 1px 3px #3b2b2355,
+    0 0 3px #ffffffaa;
 }
 .weather-rain span {
-  width: 1px;
-  height: 18px;
-  background: linear-gradient(transparent, #9bb6ca);
-  opacity: 0.5;
+  width: 2px;
+  height: 32px;
+  border-radius: 2px;
+  background: linear-gradient(transparent, #567f9e 75%, #e4f4ff);
+  opacity: 0.85;
 }
 @keyframes weather-fall {
   from {

@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 const bundle = await build({
   stdin: {
     contents:
-      "export {default as Settings} from './src/components/AppearanceSettings.jsx';export {default as Weather} from './src/components/WeatherEffect.jsx';export {default as Home} from './src/pages/Home.jsx';",
+      "export {default as Settings} from './src/components/AppearanceSettings.jsx';export {default as Weather} from './src/components/WeatherEffect.jsx';export {default as Home} from './src/pages/Home.jsx';export {AppearanceProvider,useAppearance} from './src/appearance.jsx';",
     resolveDir: process.cwd(),
   },
   bundle: true,
@@ -23,7 +23,8 @@ new Function("require", "module", "exports", bundle.outputFiles[0].text)(
   module,
   module.exports,
 );
-const { Settings, Weather, Home } = module.exports;
+const { Settings, Weather, Home, AppearanceProvider, useAppearance } =
+  module.exports;
 test("appearance editor previews choices and saves only explicit appearance fields", async (t) => {
   const requests = [];
   t.mock.method(globalThis, "fetch", async (url, options = {}) => {
@@ -139,4 +140,45 @@ test("homepage uses live catalogue category images and preserves catalogue produ
   assert.match(hero.props.src, /winter-edit-hero/);
   assert.ok(r.root.findByProps({ href: "/category/tops" }));
   assert.ok(r.root.findByProps({ href: "/category/knitwear" }));
+});
+
+test("slow appearance loading never flashes snow before saved rain or no-weather settings", async (t) => {
+  let resolve;
+  t.mock.method(
+    globalThis,
+    "fetch",
+    () =>
+      new Promise((r) => {
+        resolve = r;
+      }),
+  );
+  function Probe() {
+    const { appearance } = useAppearance();
+    return React.createElement(Weather, { weather: appearance.weather });
+  }
+  for (const weather of ["rain", "none", "snow"]) {
+    let renderer;
+    await act(async () => {
+      renderer = create(
+        React.createElement(
+          AppearanceProvider,
+          null,
+          React.createElement(Probe),
+        ),
+      );
+    });
+    assert.equal(renderer.toJSON(), null);
+    await act(async () => {
+      resolve(
+        Response.json({ background_color: "#f7f2ea", weather, revision: 4 }),
+      );
+    });
+    if (weather === "none") assert.equal(renderer.toJSON(), null);
+    else
+      assert.equal(
+        renderer.root.findByType("div").props.className,
+        "weather-effect weather-" + weather,
+      );
+    act(() => renderer.unmount());
+  }
 });

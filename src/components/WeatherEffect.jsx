@@ -13,7 +13,7 @@ export default function WeatherEffect({ weather = "none", disabled = false }) {
           style={{
             "--x": `${(i * 37 + 11) % 100}%`,
             "--delay": `${-(i * 1.7) % 17}s`,
-            "--duration": `${weather === "snow" ? 10 + (i % 7) : 0.9 + (i % 5) * 0.15}s`,
+            "--duration": `${weather === "snow" ? 10 + (i % 7) : 1.6 + (i % 5) * 0.2}s`,
             "--size": `${3 + (i % 4) * 2}px`,
           }}
         />
