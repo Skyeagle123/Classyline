@@ -1,3 +1,4 @@
+import CanaryEffect from "./CanaryEffect.jsx";
 import React, { useState } from "react";
 import { api } from "../api.js";
 import { useAppearance } from "../appearance.jsx";
@@ -31,7 +32,7 @@ export default function AppearanceSettings() {
       dir="rtl"
     >
       <summary className="text-2xl cursor-pointer">
-        مظهر الموقع — الخلفية والتلج والمطر
+        مظهر الموقع — الخلفية والتلج والمطر والعصفور
       </summary>
       <p className="my-3">
         هالإعدادات بتغيّر شكل الموقع فقط. ما بتعدّل المنتجات أو المخزون أو
@@ -60,6 +61,7 @@ export default function AppearanceSettings() {
                 body: JSON.stringify({
                   background_color: draft.background_color,
                   weather: draft.weather,
+                  bird_enabled: Boolean(draft.bird_enabled),
                   expected_revision: draft.revision,
                 }),
               });
@@ -120,15 +122,34 @@ export default function AppearanceSettings() {
               <option value="rain">مطر خفيف</option>
             </select>
           </label>
+          <label className="flex items-center gap-3">
+            <input
+              type="checkbox"
+              aria-label="عصفور كناري متحرّك"
+              checked={Boolean(draft.bird_enabled)}
+              disabled={busy}
+              onChange={(event) =>
+                setDraft({ ...draft, bird_enabled: event.target.checked })
+              }
+            />
+            عصفور كناري متحرّك
+          </label>
+          <p className="text-sm">
+            فيك تشغّله مع المطر أو التلج أو لحاله. ما بيحجب الأزرار.
+          </p>
           <div
             className="appearance-preview"
             style={appearanceColors(draft.background_color)}
             aria-label="معاينة المظهر"
           >
             <WeatherEffect weather={draft.weather} />
+            <CanaryEffect enabled={draft.bird_enabled} />
             <strong>ClassyLine</strong>
-            <span>معاينة الخلفية وتأثير الجو</span>
-            <small>التأثير بيتوقّف للي مفعّل تقليل الحركة بجهازه.</small>
+            <span>معاينة الخلفية وتأثير الجو والعصفور</span>
+            <small>
+              المطر والتلج بيتوقّفوا، والعصفور بيضل ثابت، للي مفعّل تقليل الحركة
+              بجهازه.
+            </small>
           </div>
           <div className="flex gap-2 flex-wrap">
             <button className="btn" disabled={busy}>
@@ -143,6 +164,7 @@ export default function AppearanceSettings() {
                   ...draft,
                   background_color: DEFAULT_APPEARANCE.background_color,
                   weather: DEFAULT_APPEARANCE.weather,
+                  bird_enabled: DEFAULT_APPEARANCE.bird_enabled,
                 })
               }
             >

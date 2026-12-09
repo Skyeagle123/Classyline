@@ -1,12 +1,16 @@
 import { DEFAULT_APPEARANCE } from "../shared/storefront-appearance.js";
+const publicAppearance = (row) =>
+  row
+    ? { ...row, bird_enabled: Boolean(row.bird_enabled) }
+    : { ...DEFAULT_APPEARANCE };
 export async function readAppearance(db) {
   try {
-    return (
-      (await db
+    return publicAppearance(
+      await db
         .prepare(
-          "SELECT background_color,weather,revision FROM storefront_appearance WHERE id=1",
+          "SELECT background_color,weather,bird_enabled,revision FROM storefront_appearance WHERE id=1",
         )
-        .first()) || { ...DEFAULT_APPEARANCE }
+        .first(),
     );
   } catch (e) {
     if (/no such table.*storefront_appearance/i.test(e.message))
@@ -20,11 +24,19 @@ export async function saveAppearance(db, input, now, fail) {
     typeof input !== "object" ||
     Array.isArray(input) ||
     Object.keys(input).some(
-      (k) => !["background_color", "weather", "expected_revision"].includes(k),
+      (k) =>
+        ![
+          "background_color",
+          "weather",
+          "bird_enabled",
+          "expected_revision",
+        ].includes(k),
     ) ||
     typeof input.background_color !== "string" ||
     !/^#[0-9a-f]{6}$/i.test(input.background_color) ||
     !["none", "snow", "rain"].includes(input.weather) ||
+    (input.bird_enabled !== undefined &&
+      typeof input.bird_enabled !== "boolean") ||
     !Number.isSafeInteger(input.expected_revision) ||
     input.expected_revision < 0
   )
@@ -34,25 +46,24 @@ export async function saveAppearance(db, input, now, fail) {
   const result = await db.batch([
     db
       .prepare(
-        `UPDATE storefront_appearance SET background_color=?,weather=?,revision=revision+1,updated_at=?,last_change_id=? WHERE id=1 AND revision=? RETURNING background_color,weather,revision`,
-      )
-      .bind(background, input.weather, now, changeId, input.expected_revision),
-    db
-      .prepare(
-        `INSERT INTO audit(id,action,target,created_at) SELECT ?,'storefront.appearance',?,? FROM storefront_appearance WHERE id=1 AND last_change_id=?`,
+        `UPDATE storefront_appearance SET background_color=?,weather=?,bird_enabled=COALESCE(?,bird_enabled),revision=revision+1,updated_at=?,last_change_id=? WHERE id=1 AND revision=? RETURNING background_color,weather,bird_enabled,revision`,
       )
       .bind(
-        changeId,
-        JSON.stringify({
-          background_color: background,
-          weather: input.weather,
-        }),
+        background,
+        input.weather,
+        input.bird_enabled === undefined ? null : Number(input.bird_enabled),
         now,
         changeId,
+        input.expected_revision,
       ),
+    db
+      .prepare(
+        `INSERT INTO audit(id,action,target,created_at) SELECT ?,'storefront.appearance',json_object('background_color',background_color,'weather',weather,'bird_enabled',bird_enabled),? FROM storefront_appearance WHERE id=1 AND last_change_id=?`,
+      )
+      .bind(changeId, now, changeId),
   ]);
   const saved = result[0].results?.[0];
   if (!saved)
     fail(409, "الإعدادات تغيّرت بجهاز تاني. حدّث الإعدادات وجرّب من جديد.");
-  return saved;
+  return publicAppearance(saved);
 }

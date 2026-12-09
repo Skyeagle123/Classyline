@@ -1,3 +1,4 @@
+import CanaryEffect from "./components/CanaryEffect.jsx";
 import { AppearanceProvider, useAppearance } from "./appearance.jsx";
 import { appearanceColors } from "../shared/storefront-appearance.js";
 import WeatherEffect from "./components/WeatherEffect.jsx";
@@ -78,6 +79,7 @@ function AppShell() {
         }
       >
         <WeatherEffect weather={appearance.weather} disabled={admin} />
+        <CanaryEffect enabled={appearance.bird_enabled} disabled={admin} />
         <Header />
         <div id="main-content" tabIndex="-1">
           <Router path={path} />

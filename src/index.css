@@ -997,3 +997,126 @@ body:has(dialog[open]) .floating-contact {
     display: none;
   }
 }
+
+.canary-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 34;
+  pointer-events: none;
+  overflow: hidden;
+  contain: strict;
+}
+.canary-track {
+  position: absolute;
+  left: 0;
+  bottom: 88px;
+  width: 62px;
+  height: 54px;
+  transform: translateX(8vw);
+  animation: canary-stroll 28s ease-in-out infinite;
+  will-change: transform;
+}
+.canary-bird {
+  display: block;
+  filter: drop-shadow(0 1px 1px #fff8);
+}
+.canary-body {
+  animation: canary-bob 0.48s ease-in-out infinite alternate;
+}
+.canary-wing {
+  transform-origin: 27px 27px;
+  animation: canary-wing 1.6s ease-in-out infinite alternate;
+}
+.canary-leg {
+  transform-origin: 32px 37px;
+  animation: canary-step 0.48s ease-in-out infinite alternate;
+}
+.canary-leg-right {
+  animation-delay: -0.48s;
+}
+@keyframes canary-stroll {
+  0%,
+  5% {
+    transform: translateX(8vw) scaleX(1);
+  }
+  42%,
+  47% {
+    transform: translateX(calc(90vw - 62px)) scaleX(1);
+  }
+  48%,
+  52% {
+    transform: translateX(calc(90vw - 62px)) scaleX(-1);
+  }
+  92%,
+  97% {
+    transform: translateX(8vw) scaleX(-1);
+  }
+  98%,
+  100% {
+    transform: translateX(8vw) scaleX(1);
+  }
+}
+@keyframes canary-bob {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-1.5px);
+  }
+}
+@keyframes canary-step {
+  from {
+    transform: rotate(-9deg);
+  }
+  to {
+    transform: rotate(9deg);
+  }
+}
+@keyframes canary-wing {
+  from {
+    transform: rotate(-5deg);
+  }
+  to {
+    transform: rotate(8deg);
+  }
+}
+.appearance-preview .canary-layer {
+  position: absolute;
+  z-index: 1;
+}
+.appearance-preview .canary-track {
+  bottom: 5px;
+  animation-name: canary-preview;
+}
+@keyframes canary-preview {
+  0%,
+  100% {
+    left: 5%;
+    transform: scaleX(1);
+  }
+  49% {
+    left: 70%;
+    transform: scaleX(1);
+  }
+  50% {
+    left: 70%;
+    transform: scaleX(-1);
+  }
+  99% {
+    left: 5%;
+    transform: scaleX(-1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .canary-track,
+  .canary-body,
+  .canary-leg,
+  .canary-wing {
+    animation: none;
+  }
+}
+@media print {
+  .canary-layer {
+    display: none;
+  }
+}
