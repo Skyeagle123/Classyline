@@ -87,6 +87,7 @@ test("appearance persists separately, protects admin writes, rejects stale saves
     background_color: "#abcdef",
     weather: "rain",
     bird_enabled: true,
+    bee_mascots_enabled: true,
     revision: 1,
   });
   assert.deepEqual(
@@ -95,6 +96,7 @@ test("appearance persists separately, protects admin writes, rejects stale saves
       background_color: "#abcdef",
       weather: "rain",
       bird_enabled: true,
+      bee_mascots_enabled: true,
       revision: 1,
     },
   );
@@ -214,5 +216,60 @@ test("canary can be toggled independently of all weather choices; old clients pr
         .get().target,
     ).bird_enabled,
     0,
+  );
+});
+
+test("bee mascots persist independently and older clients preserve their switch", async () => {
+  const { DB, call, snapshot } = await fixture();
+  const before = snapshot();
+  const payload = {
+    background_color: "#ffffff",
+    weather: "rain",
+    bird_enabled: false,
+    bee_mascots_enabled: false,
+    expected_revision: 0,
+  };
+  const off = await (
+    await call("admin/storefront-appearance", "PUT", payload)
+  ).json();
+  assert.equal(off.bee_mascots_enabled, false);
+  const legacy = await (
+    await call("admin/storefront-appearance", "PUT", {
+      background_color: "#ffffff",
+      weather: "snow",
+      expected_revision: 1,
+    })
+  ).json();
+  assert.equal(legacy.bee_mascots_enabled, false);
+  assert.equal(legacy.bird_enabled, false);
+  for (const bad of ["true", 1, null, {}])
+    assert.equal(
+      (
+        await call("admin/storefront-appearance", "PUT", {
+          ...payload,
+          bee_mascots_enabled: bad,
+          expected_revision: 2,
+        })
+      ).status,
+      400,
+    );
+  const on = await (
+    await call("admin/storefront-appearance", "PUT", {
+      ...payload,
+      bee_mascots_enabled: true,
+      expected_revision: 2,
+    })
+  ).json();
+  assert.equal(on.bee_mascots_enabled, true);
+  assert.equal(on.weather, "rain");
+  assert.equal(on.bird_enabled, false);
+  assert.equal(snapshot(), before);
+  assert.equal(
+    JSON.parse(
+      DB.sqlite
+        .prepare("SELECT target FROM audit ORDER BY rowid DESC LIMIT 1")
+        .get().target,
+    ).bee_mascots_enabled,
+    1,
   );
 });

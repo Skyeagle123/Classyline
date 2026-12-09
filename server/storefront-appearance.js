@@ -1,14 +1,18 @@
 import { DEFAULT_APPEARANCE } from "../shared/storefront-appearance.js";
 const publicAppearance = (row) =>
   row
-    ? { ...row, bird_enabled: Boolean(row.bird_enabled) }
+    ? {
+        ...row,
+        bird_enabled: Boolean(row.bird_enabled),
+        bee_mascots_enabled: Boolean(row.bee_mascots_enabled),
+      }
     : { ...DEFAULT_APPEARANCE };
 export async function readAppearance(db) {
   try {
     return publicAppearance(
       await db
         .prepare(
-          "SELECT background_color,weather,bird_enabled,revision FROM storefront_appearance WHERE id=1",
+          "SELECT background_color,weather,bird_enabled,bee_mascots_enabled,revision FROM storefront_appearance WHERE id=1",
         )
         .first(),
     );
@@ -29,6 +33,7 @@ export async function saveAppearance(db, input, now, fail) {
           "background_color",
           "weather",
           "bird_enabled",
+          "bee_mascots_enabled",
           "expected_revision",
         ].includes(k),
     ) ||
@@ -37,6 +42,8 @@ export async function saveAppearance(db, input, now, fail) {
     !["none", "snow", "rain"].includes(input.weather) ||
     (input.bird_enabled !== undefined &&
       typeof input.bird_enabled !== "boolean") ||
+    (input.bee_mascots_enabled !== undefined &&
+      typeof input.bee_mascots_enabled !== "boolean") ||
     !Number.isSafeInteger(input.expected_revision) ||
     input.expected_revision < 0
   )
@@ -46,19 +53,22 @@ export async function saveAppearance(db, input, now, fail) {
   const result = await db.batch([
     db
       .prepare(
-        `UPDATE storefront_appearance SET background_color=?,weather=?,bird_enabled=COALESCE(?,bird_enabled),revision=revision+1,updated_at=?,last_change_id=? WHERE id=1 AND revision=? RETURNING background_color,weather,bird_enabled,revision`,
+        `UPDATE storefront_appearance SET background_color=?,weather=?,bird_enabled=COALESCE(?,bird_enabled),bee_mascots_enabled=COALESCE(?,bee_mascots_enabled),revision=revision+1,updated_at=?,last_change_id=? WHERE id=1 AND revision=? RETURNING background_color,weather,bird_enabled,bee_mascots_enabled,revision`,
       )
       .bind(
         background,
         input.weather,
         input.bird_enabled === undefined ? null : Number(input.bird_enabled),
+        input.bee_mascots_enabled === undefined
+          ? null
+          : Number(input.bee_mascots_enabled),
         now,
         changeId,
         input.expected_revision,
       ),
     db
       .prepare(
-        `INSERT INTO audit(id,action,target,created_at) SELECT ?,'storefront.appearance',json_object('background_color',background_color,'weather',weather,'bird_enabled',bird_enabled),? FROM storefront_appearance WHERE id=1 AND last_change_id=?`,
+        `INSERT INTO audit(id,action,target,created_at) SELECT ?,'storefront.appearance',json_object('background_color',background_color,'weather',weather,'bird_enabled',bird_enabled,'bee_mascots_enabled',bee_mascots_enabled),? FROM storefront_appearance WHERE id=1 AND last_change_id=?`,
       )
       .bind(changeId, now, changeId),
   ]);
