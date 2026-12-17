@@ -46,6 +46,8 @@ const back = (d, n) =>
 export default function AdsReport() {
   const [month, setMonth] = React.useState("current"),
     [windowType, setWindow] = React.useState("all");
+  const [from, setFrom] = React.useState("");
+  const [to, setTo] = React.useState("");
   const [category, setCategory] = React.useState("all"),
     [state, setState] = React.useState("all");
   const [snapshot, setSnapshot] = React.useState(null),
@@ -71,13 +73,18 @@ export default function AdsReport() {
     return () => controller.abort();
   }, [month, reload]);
   const report = snapshot?.requestedMonth === month ? snapshot : null;
+  const saved = report?.mode === "saved";
+  const fromDate = report && from >= report.since && from <= report.until ? from : report?.since;
+  const toDate = report && to >= fromDate && to <= report.until ? to : report?.until;
   const min =
     report &&
-    (windowType === "today"
+    (windowType === "custom" ? fromDate
+      : windowType === "today"
       ? report.today
       : windowType === "week"
         ? [report.since, back(report.until, 6)].sort().at(-1)
         : report.since);
+  const max = windowType === "custom" ? toDate : report?.until;
   const visible =
     report?.rows
       .filter(
@@ -85,8 +92,8 @@ export default function AdsReport() {
           (category === "all" || r.category === category) &&
           (state === "all" || r.state === state) &&
           (windowType === "all" ||
-            sum([r], min, report.until) > 0 ||
-            (month === "current" &&
+            Object.keys(r.daily).some((date) => date >= min && date <= max) ||
+            (!saved && windowType !== "custom" && month === "current" &&
               ["active", "planned", "pending"].includes(r.state))),
       )
       .sort(
@@ -107,43 +114,58 @@ export default function AdsReport() {
           onClick={() => setReload((n) => n + 1)}
           disabled={loading}
         >
-          تحديث من Meta
+          إعادة عرض التقرير
         </button>
       </div>
-      {loading && <p role="status">عم نقرأ بيانات Meta…</p>}
+      {loading && <p role="status">عم نفتح التقرير…</p>}
       {error && (
         <p role="alert" className="ad-report-error">
           {error === "ADS_NOT_CONNECTED"
-            ? "الربط مع Meta بعده مش مفعّل."
-            : "ما قدرنا نحدّث بيانات Meta."}{" "}
+            ? "ما في تقرير متاح بعد."
+            : "ما قدرنا نفتح التقرير."}{" "}
           {report && "الأرقام تحت من آخر قراءة ناجحة."}
         </p>
       )}
       <div className="ad-report-filters">
-        <label>
+        {!saved && <label>
           الشهر
           <select
             value={month}
             onChange={(e) => {
               setWindow("all");
+              setFrom("");
+              setTo("");
               setMonth(e.target.value);
             }}
           >
             <option value="current">هالشهر</option>
             <option value="previous">الشهر الماضي</option>
           </select>
-        </label>
+        </label>}
         <label>
           الفترة
           <select
             value={windowType}
             onChange={(e) => setWindow(e.target.value)}
           >
-            <option value="all">كل الشهر</option>
+            <option value="all">كل الفترة</option>
             <option value="week">آخر سبعة أيام بالفترة</option>
-            {month === "current" && <option value="today">اليوم</option>}
+            {!saved && month === "current" && <option value="today">اليوم</option>}
+            <option value="custom">من تاريخ لتاريخ</option>
           </select>
         </label>
+        {report && windowType === "custom" && <>
+          <label>من تاريخ<input type="date" min={report.since} max={toDate}
+            value={fromDate} onChange={(e) => {
+              const d = e.target.value;
+              if (!d || (d >= report.since && d <= toDate)) setFrom(d);
+            }} /></label>
+          <label>لتاريخ<input type="date" min={fromDate} max={report.until}
+            value={toDate} onChange={(e) => {
+              const d = e.target.value;
+              if (!d || (d >= fromDate && d <= report.until)) setTo(d);
+            }} /></label>
+        </>}
         <label>
           المنتج
           <select
@@ -173,22 +195,22 @@ export default function AdsReport() {
         <>
           <div className="ad-report-summary">
             <div>
-              <span>الصرف الكلّي بالشهر</span>
-              <bdi>{money(sum(report.rows, report.since, report.until))}</bdi>
+              <span>الصرف الكلّي بالفترة</span>
+              <bdi>{money(sum(report.rows, min, max))}</bdi>
             </div>
             <div>
-              <span>صرف الكنزات بالشهر</span>
+              <span>صرف الكنزات بالفترة</span>
               <bdi>
                 {money(
                   sum(
                     report.rows.filter((r) => r.category === "knit"),
-                    report.since,
-                    report.until,
+                    min,
+                    max,
                   ),
                 )}
               </bdi>
             </div>
-            {month === "current" && (
+            {!saved && month === "current" && (
               <div>
                 <span>صرف اليوم</span>
                 <bdi>{money(sum(report.rows, report.today, report.today))}</bdi>
@@ -198,16 +220,16 @@ export default function AdsReport() {
           <p className="ad-report-note">
             الفترة{" "}
             <bdi>
-              {min} → {report.until}
+              {min} → {max}
             </bdi>{" "}
-            · آخر قراءة <bdi>{stamp(report.asOf)}</bdi> بتوقيت بيروت. أيام الصرف
-            حسب توقيت حساب Meta <bdi>({report.reportTimezone})</bdi>.
+            · {saved ? "تقرير محفوظ. آخر تحديث" : "آخر قراءة"} <bdi>{stamp(report.asOf)}</bdi> بتوقيت بيروت.
+            {report.reportTimezone && <> أيام الصرف حسب توقيت حساب Meta <bdi>({report.reportTimezone})</bdi>.</>}
           </p>
           <p role="status" className="ad-report-result">
             <strong>الإعلانات والتجديدات</strong>
             <span>
               {visible.length} ·{" "}
-              <bdi>{money(sum(visible, min, report.until))}</bdi>
+              <bdi>{money(sum(visible, min, max))}</bdi>
             </span>
           </p>
           {visible.length === 0 && <p>ما في إعلانات بهالتصفية.</p>}
@@ -230,7 +252,7 @@ export default function AdsReport() {
                 <div>
                   <small>الصرف الفعلي بالفترة</small>
                   <strong>
-                    <bdi>{money(sum([r], min, report.until))}</bdi>
+                    <bdi>{money(sum([r], min, max))}</bdi>
                   </strong>
                 </div>
                 <div>
@@ -254,7 +276,7 @@ export default function AdsReport() {
                   <div key={e.id} className="ad-report-entry">
                     {r.entries.length > 1 && <strong>{e.title}</strong>}
                     {Object.entries(e.daily)
-                      .filter(([date]) => date >= min && date <= report.until)
+                      .filter(([date]) => date >= min && date <= max)
                       .sort()
                       .map(([d, v]) => (
                         <div key={d}>
@@ -262,7 +284,7 @@ export default function AdsReport() {
                         </div>
                       ))}
                     {!Object.keys(e.daily).some(
-                      (d) => d >= min && d <= report.until,
+                      (d) => d >= min && d <= max,
                     ) && <span>ما في صرف مسجّل بهالفترة.</span>}
                   </div>
                 ))}
@@ -271,8 +293,8 @@ export default function AdsReport() {
           ))}
           <p className="ad-report-note">
             هيدا صرف عرض الإعلانات، مش السحب من البطاقة. التصنيف حسب اسم الإعلان
-            أو الحملة؛ الأسماء غير الواضحة بتظهر تحت «غير مصنّف». إعلان جديد من
-            نفس الحساب بيظهر لما Meta ترجّع بياناته، ولو ما سجّل صرف بعد.
+            أو الحملة؛ الأسماء غير الواضحة بتظهر تحت «غير مصنّف».{" "}
+            {saved ? "الأرقام ما بتتحدّث تلقائياً. إذا التقرير مأخوذ خلال النهار، صرف آخر يوم ممكن يكمل بعد التحديث." : "الإعلان الجديد بيظهر لما Meta ترجّع بياناته."}
           </p>
         </>
       )}

@@ -1,4 +1,4 @@
-import { readMetaAds } from "./meta-ads.js";
+import { readMetaAds, readSavedAds } from "./meta-ads.js";
 import { readAppearance, saveAppearance } from "./storefront-appearance.js";
 import { whatsappSales, whatsappCosts } from "./whatsapp-sales.js";
 import { digest, passwordHash, equal, cookie } from "./security.js";
@@ -285,7 +285,9 @@ export async function handle(request, env) {
           return json({ code: "INVALID_ADS_PERIOD" }, 400);
         await limit(db, "classyline:ads-report", 15, now);
         try {
-          const report = await readMetaAds(env, month);
+          const report = env.CLASSYLINE_ADS_SNAPSHOT
+            ? await readSavedAds(env)
+            : await readMetaAds(env, month);
           return report
             ? json(report)
             : json({ code: "ADS_NOT_CONNECTED" }, 503);

@@ -121,3 +121,15 @@
     padding: 0.5rem;
   }
 }
+
+.ad-report-filters input[type="date"] {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  padding: .5rem;
+  color: inherit;
+  background: #fff;
+  border: 1px solid #dbd5d1;
+  border-radius: .45rem;
+  font: inherit;
+}

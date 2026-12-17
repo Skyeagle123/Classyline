@@ -301,3 +301,49 @@ export async function readMetaAds(
     rows: aggregate(ads, insights, { since, until, today, zone, now, mapping }),
   };
 }
+
+// The compressed export is a server-only Pages secret, not a Meta access token.
+// Limit both the stored value and decompressed payload before parsing it.
+export async function readSavedAds(env, { now = Date.now() } = {}) {
+  const snapshot = env.CLASSYLINE_ADS_SNAPSHOT;
+  if (!snapshot) return null;
+  if (typeof snapshot !== "string" || snapshot.length > 5000 ||
+      !/^[A-Za-z0-9+/]+={0,2}$/.test(snapshot)) throw new Error("Invalid snapshot");
+  const bytes = Uint8Array.from(atob(snapshot), (c) => c.charCodeAt(0));
+  const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip")).getReader();
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let decoded = "", size = 0;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > 128000) {
+      await reader.cancel();
+      throw new Error("Snapshot too large");
+    }
+    decoded += decoder.decode(value, { stream: true });
+  }
+  decoded += decoder.decode();
+  const p = JSON.parse(decoded);
+  const validDay = (s) => day(s) && stamp(s)?.slice(0, 10) === s;
+  const zone = p.zone ?? null;
+  if (p.version !== 1 || !id(p.account) || p.account !== env.CLASSYLINE_META_AD_ACCOUNT ||
+      p.currency !== USD || !validDay(p.since) || !validDay(p.until) ||
+      p.since > p.until || p.until.slice(0, 7) !== p.since.slice(0, 7) ||
+      typeof p.asOf !== "string" || !stamp(p.asOf) ||
+      p.until > new Date(Date.parse(p.asOf) + 86400000).toISOString().slice(0,10) ||
+      Date.parse(p.asOf) > now + 300000 ||
+      (zone != null && (typeof zone !== "string" || zone.length > 64)) ||
+      !Array.isArray(p.ads) || p.ads.length > 500 ||
+      !Array.isArray(p.insights) || p.insights.length > 1500)
+    throw new Error("Invalid period or account for saved report");
+  if (zone) dateAt(new Date(now), zone);
+  const mapping = runMap(env.CLASSYLINE_META_AD_RUNS);
+  const { since, until } = p;
+  const rows = aggregate(p.ads, p.insights, {
+    since, until, today: until, zone: zone || "UTC",
+    now: Date.parse(p.asOf), mapping,
+  });
+  return { since, until, today: until, reportTimezone: zone,
+    asOf: stamp(p.asOf), rows, mode: "saved" };
+}

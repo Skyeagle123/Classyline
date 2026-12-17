@@ -48,3 +48,19 @@ Ad set budgets shared by separate rows are not copied onto each ad.
    a signed-out session. Roll back to the previous deployment if necessary.
 
 Meta source: https://developers.facebook.com/docs/marketing-api/insights/
+
+## Optional saved report (no Meta key required)
+
+If the encrypted server-side Pages secret CLASSYLINE_ADS_SNAPSHOT is
+configured, the authenticated report uses that saved export and does not call
+Meta. Use it alongside the exact non-secret account ID. The file is gzip/base64
+JSON, not a token. Never commit it, include it in the client bundle, attach it
+to a public build, or paste it in a public issue. No DB migration is needed.
+
+The report shows the export timestamp, covered dates and the chosen daily
+date range. The export contains actual spend returned for each ad and day;
+today's value may change in a new export. Missing schedules, current statuses
+or budgets must not be fabricated. Update the secret with a refreshed,
+reconciled export in a separately authorized deployment. The report cannot
+refresh Meta itself in saved mode. Fail closed on malformed or wrong-account
+input. Local test fixtures contain synthetic rows only.
