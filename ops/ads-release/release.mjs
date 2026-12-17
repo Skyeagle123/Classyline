@@ -103,7 +103,7 @@ if(process.argv[2]==="execute"){
   assert.equal(e.GITHUB_ACTOR_ID,"125151458");
   assert.equal(e.GITHUB_TRIGGERING_ACTOR,"Skyeagle123");
   assert.equal(e.GITHUB_RUN_ATTEMPT,"1");
-  assert.equal(e.GITHUB_RUN_NUMBER,"1");
+  assert.equal(e.GITHUB_RUN_NUMBER,"2");
   assert.equal(e.ADS_RELEASE_ARMED,"true");
   assert(e.CLOUDFLARE_API_TOKEN);
   const candidate=e.CLASSYLINE_ADS_RELEASE_SHA;
