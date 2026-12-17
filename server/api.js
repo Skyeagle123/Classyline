@@ -1,3 +1,4 @@
+import { readMetaAds } from "./meta-ads.js";
 import { readAppearance, saveAppearance } from "./storefront-appearance.js";
 import { whatsappSales, whatsappCosts } from "./whatsapp-sales.js";
 import { digest, passwordHash, equal, cookie } from "./security.js";
@@ -277,6 +278,21 @@ export async function handle(request, env) {
     }
     if (path.startsWith("/api/admin/")) {
       await admin(db, request, now);
+      if (path === "/api/admin/ads" && method === "GET") {
+        const month =
+          new URL(request.url).searchParams.get("month") ?? "current";
+        if (!["current", "previous"].includes(month))
+          return json({ code: "INVALID_ADS_PERIOD" }, 400);
+        await limit(db, "classyline:ads-report", 15, now);
+        try {
+          const report = await readMetaAds(env, month);
+          return report
+            ? json(report)
+            : json({ code: "ADS_NOT_CONNECTED" }, 503);
+        } catch {
+          return json({ code: "ADS_REPORT_UNAVAILABLE" }, 502);
+        }
+      }
       if (path === "/api/admin/storefront-appearance" && method === "GET")
         return json(await readAppearance(db));
       if (path === "/api/admin/storefront-appearance" && method === "PUT")
