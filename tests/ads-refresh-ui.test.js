@@ -1,0 +1,38 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import React from 'react';
+import {create, act} from 'react-test-renderer';
+import {build} from 'esbuild';
+import {createRequire} from 'node:module';
+const output = await build({stdin:{contents:"export {default} from './src/components/AdsReport.jsx'",resolveDir:process.cwd()},bundle:true,write:false,platform:'node',format:'cjs',external:['react'],loader:{'.css':'empty'}});
+const compiled={exports:{}};
+new Function('require','module','exports',output.outputFiles[0].text)(createRequire(import.meta.url),compiled,compiled.exports);
+const AdsReport=compiled.exports.default;
+const fixture=(mode)=>({mode,since:'2026-12-01',until:'2026-12-18',today:'2026-12-18',asOf:'2026-12-18T19:00:00Z',reportTimezone:'Asia/Beirut',rows:[]});
+const textOf=(node)=>typeof node==='string'?node:(node.children||[]).map(textOf).join('');
+test('live report polls only while visible, refreshes on return and stops on unmount',async(t)=>{
+ let requests=0, tick, listener, cleared=false;
+ const previous=globalThis.document;
+ globalThis.document={visibilityState:'visible',addEventListener:(type,fn)=>{assert.equal(type,'visibilitychange');listener=fn;},removeEventListener:(type,fn)=>{assert.equal(fn,listener);listener=null;}};
+ t.after(()=>{if(previous===undefined)delete globalThis.document;else globalThis.document=previous;});
+ t.mock.method(globalThis,'setInterval',(fn,ms)=>{assert.equal(ms,300000);tick=fn;return 81;});
+ t.mock.method(globalThis,'clearInterval',(id)=>{assert.equal(id,81);cleared=true;});
+ t.mock.method(globalThis,'fetch',async(url,opts)=>{requests++;assert.equal(url,'/api/admin/ads?month=current');assert.equal(opts.method||'GET','GET');return Response.json(fixture('live'));});
+ let ui;await act(async()=>{ui=create(React.createElement(AdsReport));});
+ assert.equal(requests,1);
+ await act(async()=>tick());assert.equal(requests,2);
+ globalThis.document.visibilityState='hidden';await act(async()=>tick());assert.equal(requests,2);
+ globalThis.document.visibilityState='visible';await act(async()=>listener());assert.equal(requests,3);
+ assert.match(textOf(ui.toJSON()),/تحديث تلقائي كل 5 دقائق/);
+ await act(async()=>ui.unmount());assert.equal(cleared,true);assert.equal(listener,null);
+});
+test('saved report has no automatic polling and identifies historical status',async(t)=>{
+ t.mock.method(globalThis,'setInterval',()=>{throw Error('Saved mode must not poll');});
+ t.mock.method(globalThis,'fetch',async()=>Response.json(fixture('saved')));
+ let ui;await act(async()=>{ui=create(React.createElement(AdsReport));});
+ const content=textOf(ui.toJSON());
+ assert.match(content,/تقرير محفوظ، مش مباشر/);
+ assert.match(content,/ما بيأكد إنّه ما في إعلانات شغّالة هلّق/);
+ assert.match(content,/قبل الفلاتر/);
+ await act(async()=>ui.unmount());
+});

@@ -1,3 +1,4 @@
+import AdsReport from "../components/AdsReport.jsx";
 import AppearanceSettings from "../components/AppearanceSettings.jsx";
 import React from "react";
 import { api, money } from "../api.js";
@@ -13,6 +14,9 @@ export default function Admin() {
     [catalog, setCatalog] = React.useState(null),
     [product, setProduct] = React.useState(""),
     [fees, setFees] = React.useState({});
+  const isAds = ["/admin/ads", "/admin/ads/"].includes(
+    window.location.pathname,
+  );
   async function refresh() {
     const [o, c, all] = await Promise.all([
       api("/admin/orders"),
@@ -26,7 +30,7 @@ export default function Admin() {
     api("/admin/session")
       .then(() => {
         setAuth(true);
-        return refresh();
+        return isAds ? undefined : refresh();
       })
       .catch(() => {});
   }, []);
@@ -61,7 +65,7 @@ export default function Admin() {
               });
               setPassword("");
               setAuth(true);
-              await refresh();
+              if (!isAds) await refresh();
             });
           }}
         >
@@ -92,6 +96,21 @@ export default function Admin() {
         <p role="alert">{msg}</p>
       </main>
     );
+  if (isAds)
+    return (
+      <main className="page space-y-6">
+        <nav aria-label="لوحة الإدارة" className="flex justify-between gap-2">
+          <a className="navchip" href="/admin">
+            لوحة الإدارة
+          </a>
+          <button className="navchip" onClick={signOut}>
+            Sign out
+          </button>
+        </nav>
+        <p role="status">{msg}</p>
+        <AdsReport />
+      </main>
+    );
   if (window.location.pathname === "/admin/sales")
     return (
       <main className="page space-y-6">
@@ -118,6 +137,9 @@ export default function Admin() {
       <p role="status">{msg}</p>
       <a className="btn" href="/admin/sales">
         مبيعات واتساب
+      </a>
+      <a className="btn" href="/admin/ads">
+        دعايات
       </a>
       <AppearanceSettings />
       <ProductEditor {...{ catalog, refresh, run }} />
