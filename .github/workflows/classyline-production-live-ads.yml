@@ -1,0 +1,66 @@
+name: Protected ClassyLine live ads release
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: classyline2-production
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: >-
+      github.repository == 'Skyeagle123/Classyline' &&
+      github.repository_id == '1096008352' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor_id == '125151458' &&
+      github.run_number == 1 &&
+      github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: classyline-production
+    env:
+      CLASSYLINE_ADS_RELEASE_SHA: 5c139f3e37f9eb23efa837de5f7800924542f114
+      ADS_RELEASE_ARMED: ${{ vars.CLASSYLINE_ADS_RELEASE_ARMED }}
+      WRANGLER_SEND_METRICS: 'false'
+      WRANGLER_WRITE_LOGS: 'false'
+      WRANGLER_LOG_SANITIZE: 'true'
+    steps:
+      - name: Require explicitly armed Ads release
+        run: test "$ADS_RELEASE_ARMED" = true
+      - name: Check out reviewed controller
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          path: controller
+          persist-credentials: false
+      - name: Check out immutable production candidate
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 5c139f3e37f9eb23efa837de5f7800924542f114
+          path: app
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.22.1'
+      - name: Verify immutable application and test release guards
+        run: |
+          test "$(git -C controller rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C app rev-parse HEAD)" = "$CLASSYLINE_ADS_RELEASE_SHA"
+          test "$(git -C app rev-parse HEAD^{tree})" = "883f48ad0e01259180210d8002d40cddf5d187d2"
+          node --test controller/ops/ads-live-release/release.test.mjs
+      - name: Test and compile application without deployment credentials
+        working-directory: app
+        run: |
+          npm ci --ignore-scripts
+          npm test
+          npm run security:check
+          npm audit --audit-level=high
+          npm run build
+          npm run build:functions
+          test -f dist/index.html
+          test -z "$(git status --porcelain)"
+      - name: Check baseline and run one guarded deployment
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node controller/ops/ads-live-release/release.mjs execute
