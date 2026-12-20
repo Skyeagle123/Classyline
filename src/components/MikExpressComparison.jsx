@@ -40,6 +40,7 @@ export default function MikExpressComparison({ onOrdersChanged }) {
   async function load() {
     const next = await api(endpoint);
     setData(next);
+    setManualLinks(next.links || {});
     setPending(null);
     return next;
   }
@@ -112,6 +113,18 @@ export default function MikExpressComparison({ onOrdersChanged }) {
     await load();
     await onOrdersChanged?.();
   }
+  async function saveLink(shipmentId, saleId) {
+    await api(endpoint, {
+      method: "PATCH",
+      body: JSON.stringify({
+        shipment_id: shipmentId,
+        sale_id: saleId,
+        expected_snapshot_revision: data.revision,
+        expected_link_revision: data.link_revisions?.[shipmentId] || 0,
+      }),
+    });
+    await load();
+  }
   return (
     <section aria-label="مقارنة MikExpress وClassyLine" className="space-y-4">
       <h3 className="text-2xl">مقارنة MikExpress وClassyLine</h3>
@@ -121,7 +134,7 @@ export default function MikExpressComparison({ onOrdersChanged }) {
       </p>
       <p className="text-sm">
         المبالغ هي قيمة الطلب مع التوصيل، مش صافي دفعة الشركة بعد عمولتها. الربط
-        اليدوي للاقتراحات بيبقى لهالمراجعة بس.
+        اليدوي بينحفظ، وبيضلّ موجود لما ترجع تفتح المقارنة.
       </p>
       <div className="flex flex-wrap gap-2 items-center">
         <button
@@ -189,7 +202,6 @@ export default function MikExpressComparison({ onOrdersChanged }) {
                   }),
                 });
                 setUpload(null);
-                setManualLinks({});
                 await load();
               })
             }
@@ -315,7 +327,11 @@ export default function MikExpressComparison({ onOrdersChanged }) {
                       )}
                     </td>
                     <td className="p-3 space-y-2">
-                      <p>{row.match}</p>
+                      <p>
+                        {row.match === "ربط يدوي"
+                          ? "ربط يدوي محفوظ"
+                          : row.match}
+                      </p>
                       {row.issues.map((issue) => (
                         <p key={issue} className="text-amber-800">
                           {issue}
@@ -330,11 +346,8 @@ export default function MikExpressComparison({ onOrdersChanged }) {
                             disabled={busy}
                             onChange={(e) => {
                               if (e.target.value) {
-                                setPending(null);
-                                setManualLinks((prev) => ({
-                                  ...prev,
-                                  [row.key]: e.target.value,
-                                }));
+                                const saleId = e.target.value;
+                                run(() => saveLink(row.key, saleId));
                               }
                             }}
                           >
@@ -353,14 +366,7 @@ export default function MikExpressComparison({ onOrdersChanged }) {
                           type="button"
                           className="navchip"
                           disabled={busy}
-                          onClick={() => {
-                            setPending(null);
-                            setManualLinks((prev) => {
-                              const next = { ...prev };
-                              delete next[row.key];
-                              return next;
-                            });
-                          }}
+                          onClick={() => run(() => saveLink(row.key, null))}
                         >
                           فك الربط اليدوي
                         </button>

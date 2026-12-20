@@ -4,6 +4,7 @@ import { whatsappSales, whatsappCosts } from "./whatsapp-sales.js";
 import {
   readCourierComparison,
   importCourierSnapshot,
+  saveCourierLink,
 } from "./mikexpress-reconciliation.js";
 import { digest, passwordHash, equal, cookie } from "./security.js";
 import {
@@ -288,6 +289,8 @@ export async function handle(request, env) {
         return json(
           await importCourierSnapshot(db, await body(request), now, fail),
         );
+      if (path === "/api/admin/mikexpress-comparison" && method === "PATCH")
+        return json(await saveCourierLink(db, await body(request), now, fail));
       if (path === "/api/admin/ads" && method === "GET") {
         const month =
           new URL(request.url).searchParams.get("month") ?? "current";

@@ -177,3 +177,95 @@ test("private courier import authenticates, rejects stale overwrite and never ch
   assert.equal(audit.length, 1);
   assert.equal(audit[0].target, '{"row_count":1}');
 });
+
+test("manual shipment links persist across reads and snapshot imports, with conflict and authentication checks", async () => {
+  const DB = database();
+  DB.sqlite
+    .exec(`INSERT INTO whatsapp_sales(id,request_hash,customer_name,phone,address,delivery_charge_cents,delivery_cost_cents,status,created_at,business_day)
+    VALUES('sale','synthetic','Synthetic Customer','+96170000001','Synthetic',400,0,'dispatched',1,'2026-12-20')`);
+  DB.sqlite
+    .prepare("INSERT INTO sessions VALUES (?,unixepoch()+3600)")
+    .run(await digest("link-test"));
+  const before = JSON.stringify(
+    DB.sqlite.prepare("SELECT * FROM whatsapp_sales").all(),
+  );
+  const call = (method = "GET", input, auth = true) =>
+    handle(
+      new Request("https://store.test/api/admin/mikexpress-comparison", {
+        method,
+        headers: {
+          ...(auth ? { Cookie: "__Host-cl_session=link-test" } : {}),
+          ...(input
+            ? {
+                "Content-Type": "application/json",
+                Origin: "https://store.test",
+              }
+            : {}),
+        },
+        ...(input ? { body: JSON.stringify(input) } : {}),
+      }),
+      { DB },
+    );
+  const source = csv.replace("123,sale,", "123,,");
+  assert.equal(
+    (await call("PUT", { csv: source, expected_revision: 0 })).status,
+    200,
+  );
+  const link = {
+    shipment_id: "123",
+    sale_id: "sale",
+    expected_snapshot_revision: 1,
+    expected_link_revision: 0,
+  };
+  assert.equal((await call("PATCH", link, false)).status, 401);
+  assert.equal(
+    (await call("PATCH", { ...link, sale_id: "missing" })).status,
+    400,
+  );
+  assert.equal((await call("PATCH", link)).status, 200);
+  assert.deepEqual((await (await call()).json()).links, { 123: "sale" });
+  assert.equal((await call("PATCH", link)).status, 409);
+  assert.equal(
+    (await call("PUT", { csv: source, expected_revision: 1 })).status,
+    200,
+  );
+  assert.deepEqual((await (await call()).json()).links, { 123: "sale" });
+  assert.equal(
+    (await call("PATCH", { ...link, sale_id: null, expected_link_revision: 1 }))
+      .status,
+    409,
+  );
+  assert.equal(
+    (
+      await call("PATCH", {
+        ...link,
+        sale_id: null,
+        expected_snapshot_revision: 2,
+        expected_link_revision: 1,
+      })
+    ).status,
+    200,
+  );
+  let data = await (await call()).json();
+  assert.deepEqual(data.links, {});
+  assert.equal(data.link_revisions["123"], 2);
+  assert.equal(
+    (await call("PATCH", { ...link, expected_snapshot_revision: 2 })).status,
+    409,
+  );
+  assert.equal(
+    (
+      await call("PATCH", {
+        ...link,
+        expected_snapshot_revision: 2,
+        expected_link_revision: 2,
+      })
+    ).status,
+    200,
+  );
+  assert.deepEqual((await (await call()).json()).links, { 123: "sale" });
+  assert.equal(
+    JSON.stringify(DB.sqlite.prepare("SELECT * FROM whatsapp_sales").all()),
+    before,
+  );
+});
