@@ -43,7 +43,7 @@ function CopyField({ label, value, onChange, onStatus, multiline = false }) {
   );
 }
 
-export default function MikExpressOrder({ order }) {
+export default function MikExpressOrder({ order, className = "" }) {
   const [status, setStatus] = useState("");
   const [city, setCity] = useState(order.city ?? "");
   const [firstName, ...rest] = order.customer_name.trim().split(/\s+/);
@@ -75,7 +75,7 @@ export default function MikExpressOrder({ order }) {
   ];
 
   return (
-    <details className="rounded-xl border border-stone-300 p-3">
+    <details className={`rounded-xl border border-stone-300 p-3 ${className}`}>
       <summary className="cursor-pointer font-semibold">
         جهّز لـMikExpress
       </summary>

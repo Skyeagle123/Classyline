@@ -1287,6 +1287,45 @@ export default function WhatsAppSales({ catalog, refresh }) {
             );
             return (
               <article key={o.id} className="card p-4 space-y-2">
+                <div
+                  className="flex flex-wrap items-start gap-2"
+                  role="group"
+                  aria-label={`إجراءات طلب ${o.customer_name}`}
+                >
+                  {o.status === "confirmed" && !o.on_hold && (
+                    <MikExpressOrder
+                      key={o.city ?? ""}
+                      order={o}
+                      className="min-w-0 flex-1 open:basis-full"
+                    />
+                  )}
+                  {!o.collected_at &&
+                    actions[o.status]?.map(([status, label]) => (
+                      <button
+                        className="navchip min-w-0 flex-1"
+                        key={status}
+                        disabled={
+                          busy ||
+                          (status === "dispatched" && Boolean(o.on_hold))
+                        }
+                        onClick={() =>
+                          run(async () => {
+                            await api(
+                              endpoint,
+                              json("PATCH", {
+                                id: o.id,
+                                status,
+                                from: o.status,
+                              }),
+                            );
+                            await Promise.all([refresh(), loadOrders()]);
+                          })
+                        }
+                      >
+                        {deliveryActionLabel(o, status, label)}
+                      </button>
+                    ))}
+                </div>
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 flex-1 space-y-2 break-words">
                     <h3 className="text-xl">
@@ -1372,9 +1411,6 @@ export default function WhatsAppSales({ catalog, refresh }) {
                     {profit === null ? "غير محدّد" : money(profit)}
                   </p>
                 )}
-                {o.status === "confirmed" && !o.on_hold && (
-                  <MikExpressOrder key={o.city ?? ""} order={o} />
-                )}
                 {o.status === "confirmed" && !o.collected_at && (
                   <OrderHoldControls
                     order={o}
@@ -1414,34 +1450,6 @@ export default function WhatsAppSales({ catalog, refresh }) {
                       تعديل الطلب
                     </button>
                   ))}
-                <div className="flex flex-wrap gap-2">
-                  {!o.collected_at &&
-                    actions[o.status]?.map(([status, label]) => (
-                      <button
-                        className="navchip"
-                        key={status}
-                        disabled={
-                          busy ||
-                          (status === "dispatched" && Boolean(o.on_hold))
-                        }
-                        onClick={() =>
-                          run(async () => {
-                            await api(
-                              endpoint,
-                              json("PATCH", {
-                                id: o.id,
-                                status,
-                                from: o.status,
-                              }),
-                            );
-                            await Promise.all([refresh(), loadOrders()]);
-                          })
-                        }
-                      >
-                        {deliveryActionLabel(o, status, label)}
-                      </button>
-                    ))}
-                </div>
               </article>
             );
           })}
