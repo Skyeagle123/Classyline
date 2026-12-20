@@ -1,6 +1,10 @@
 import { readMetaAds, readSavedAds } from "./meta-ads.js";
 import { readAppearance, saveAppearance } from "./storefront-appearance.js";
 import { whatsappSales, whatsappCosts } from "./whatsapp-sales.js";
+import {
+  readCourierComparison,
+  importCourierSnapshot,
+} from "./mikexpress-reconciliation.js";
 import { digest, passwordHash, equal, cookie } from "./security.js";
 import {
   normalizePhone,
@@ -278,6 +282,12 @@ export async function handle(request, env) {
     }
     if (path.startsWith("/api/admin/")) {
       await admin(db, request, now);
+      if (path === "/api/admin/mikexpress-comparison" && method === "GET")
+        return json(await readCourierComparison(db, fail));
+      if (path === "/api/admin/mikexpress-comparison" && method === "PUT")
+        return json(
+          await importCourierSnapshot(db, await body(request), now, fail),
+        );
       if (path === "/api/admin/ads" && method === "GET") {
         const month =
           new URL(request.url).searchParams.get("month") ?? "current";

@@ -11,6 +11,7 @@ import {
 } from "../../shared/categories.js";
 import ProductSalesReport from "./ProductSalesReport.jsx";
 import MikExpressOrder from "./MikExpressOrder.jsx";
+import MikExpressComparison from "./MikExpressComparison.jsx";
 import CustomerLookup from "./CustomerLookup.jsx";
 import CustomerLedger from "./CustomerLedger.jsx";
 import OrderHoldControls from "./OrderHoldControls.jsx";
@@ -632,6 +633,7 @@ export default function WhatsAppSales({ catalog, refresh }) {
           ["order", "طلب جديد"],
           ["stock", "المخزون والكلفة"],
           ["history", "الطلبات والتحصيل"],
+          ["courier", "مقارنة مع MikExpress"],
           ["customers", "الزبونات"],
           ["report", "جدول المبيعات والأرباح"],
         ].map(([id, label]) => (
@@ -654,6 +656,7 @@ export default function WhatsAppSales({ catalog, refresh }) {
       {error && <p role="alert">{error}</p>}
 
       {tab === "report" && <ProductSalesReport />}
+      {tab === "courier" && <MikExpressComparison onOrdersChanged={refresh} />}
       {tab === "customers" && <CustomerLedger />}
 
       {tab === "order" && (
